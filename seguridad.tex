@@ -1,7 +1,7 @@
 \section{Matriz de vulnerabilidades y riesgos}
 \label{sec:matriz}
 
-Esta sección analiza seis debilidades propias de una aplicación Java que se comunica por \textit{sockets} y guarda sus datos en MySQL (E-33). Cada una sigue la cadena bug $\rightarrow$ vulnerabilidad $\rightarrow$ amenaza $\rightarrow$ riesgo: el bug es el error de programación o de configuración; la vulnerabilidad, la debilidad que crea; la amenaza, quién la aprovecha y cómo; y el riesgo, el daño para la organización que usa SecureVault. Cada debilidad lleva su categoría del OWASP Top 10:2025 \parencite{owasp2025top10}, su tipo en el catálogo CWE \parencite{mitre2026cwe} y su severidad con las métricas base de CVSS 3.1 \parencite{first2019cvss}.
+Esta sección analiza seis debilidades propias de una aplicación Java que se comunica por \textit{sockets} y guarda sus datos en MySQL (E-33). Cada una sigue la cadena bug $\rightarrow$ vulnerabilidad $\rightarrow$ amenaza $\rightarrow$ riesgo: el bug es el error de programación o de configuración; la vulnerabilidad, la debilidad que crea; la amenaza, quién la aprovecha y cómo; y el riesgo, el daño para la organización que usa SecureVault. Cada debilidad lleva su categoría del OWASP Top 10:2025 \parencite{owasp2025top10}, su tipo en el catálogo CWE \parencite{mitre2026cwe} y su severidad con las métricas base de CVSS 3.1 \parencite{first2019cvss}. La categoría es la que describe el ataque; cuando OWASP asigna el CWE del bug a otra categoría, la ficha lo indica.
 
 Cada ficha da el vector CVSS, que lista cada métrica base con la letra de su valor (por ejemplo, \texttt{AV:N} es un ataque por la red), el puntaje que resulta y la razón de cada valor. La Tabla~\ref{tab:cvss} recuerda qué significa cada abreviatura. El puntaje va de 0 a 10: de 0.1 a 3.9 la severidad es baja, de 4.0 a 6.9 media, de 7.0 a 8.9 alta y de 9.0 a 10 crítica \parencite{first2019cvss}.
 
@@ -41,8 +41,8 @@ La severidad mide el riesgo inherente: el que tendría SecureVault con el bug y 
         V-02 & Concatenación de SQL & A05 Injection & 9.8 Crítica & \texttt{PreparedStatement}, primitivas de dominio y cuenta de menor privilegio (E-12, E-23, E-28). \\ \hline
         V-03 & Falsificación del token & A01 Broken Access Control & 8.1 Alta & Token firmado con HMAC-SHA256, vencimiento, revocación y rol revisado en cada petición (E-21, E-22). \\ \hline
         V-04 & Inundación de conexiones & A10 Mishandling of Exceptional Conditions & 7.5 Alta & Límites por IP, tamaño máximo de trama y plazos en el proxy y el Core (E-17, E-18). \\ \hline
-        V-05 & Modificación directa de la bitácora & A09 Security Logging and Alerting Failures & 6.5 Media & Cadena HMAC-SHA256 con ancla y solo \texttt{SELECT} e \texttt{INSERT} sobre la bitácora (E-26, E-29). \\ \hline
-        V-06 & Credenciales expuestas en memoria & A06 Insecure Design & 4.7 Media & \texttt{char[]} y \texttt{byte[]} borrados después de usarse y llave compartida en una variable de entorno (E-15, E-19). \\
+        V-05 & Modificación directa de la bitácora & A09 Security Logging and Alerting Failures & 5.5 Media & Cadena HMAC-SHA256 con ancla y solo \texttt{SELECT} e \texttt{INSERT} sobre la bitácora (E-26, E-29). \\ \hline
+        V-06 & Credenciales expuestas en memoria & A06 Insecure Design & 4.7 Media & \texttt{char[]} y \texttt{byte[]} borrados después de usarse, contraseña guardada solo como PBKDF2 y MFA (E-15). \\
         \bottomrule
     \end{tabularx}
 \end{table}
@@ -51,7 +51,7 @@ La severidad mide el riesgo inherente: el que tendría SecureVault con el bug y 
 \begin{fichacaso}
 Bug & El cliente abre un \texttt{Socket} y escribe la petición JSON con un \texttt{PrintWriter}, sin cifrarla. El proxy la reenvía igual al Core, y el Core se conecta a MySQL sin TLS.\\ \hline
 Vulnerabilidad & El usuario, la contraseña, el código TOTP, el token y los datos de cada orden viajan legibles por la red.\\ \hline
-Amenaza & Alguien conectado a la misma red local captura el tráfico con Wireshark, o se pone en medio con \textit{ARP spoofing} y lee o cambia los mensajes.\\ \hline
+Amenaza & Alguien conectado a la misma red local que el cliente, el proxy o el Core captura el tráfico con Wireshark y lo lee.\\ \hline
 Riesgo & Con la contraseña y el token suplanta al operador o al autorizador. Además se filtran los montos, los beneficiarios y los documentos de las órdenes.\\ \hline
 OWASP Top 10:2025 & A04 Cryptographic Failures: pide no mandar datos confidenciales por protocolos sin cifrar.\\ \hline
 CWE & CWE-319, transmisión en claro de información sensible.\\ \hline
@@ -63,7 +63,7 @@ Severidad sin el control & \celda{\texttt{CVSS:3.1/AV:A/AC:L/PR:N/UI:N/S:U/C:H/I
   \item \texttt{UI:N}: basta con que los usuarios trabajen como siempre; no hay que engañarlos.
   \item \texttt{S:U}: el daño se queda en SecureVault y sus datos.
   \item \texttt{C:H}: viajan la contraseña, el código TOTP, el token y los datos de cada orden.
-  \item \texttt{I:N}: solo escuchar no cambia nada. Si el atacante se pone en medio, sube a \texttt{H}.
+  \item \texttt{I:N}: escuchar no cambia nada. Cambiar los mensajes exige ponerse en medio, por ejemplo con \textit{ARP spoofing}: es otro ataque, que CVSS puntúa con \texttt{AC:H}, y que el cifrado autenticado también detiene.
   \item \texttt{A:N}: el servicio sigue funcionando.
 \end{itemize}}\\ \hline
 Control en SecureVault & \celda{\begin{itemize}
@@ -71,8 +71,8 @@ Control en SecureVault & \celda{\begin{itemize}
   \item Entre proxy y Core, TLS 1.3 o 1.2 con el certificado del Core fijado, además del sobre con HMAC (E-11).
   \item Entre Core y MySQL, JDBC con \texttt{sslMode=REQUIRED} (Tabla~\ref{tab:canales}).
 \end{itemize}}\\ \hline
-Evidencia & \texttt{RequestOpenerTest} y \texttt{ResponseOpenerTest} (proxy) rechazan un bit alterado, otra llave y una respuesta reflejada; \texttt{FreshnessGuardTest}, los mensajes viejos o repetidos; \texttt{TlsPolicyTest} y \texttt{TrustStoreLoaderTest} revisan la configuración de TLS. La prueba anti-\textit{sniffing} (E-35) lo muestra con una captura de Wireshark.\\ \hline
-Riesgo residual & El cliente JavaFX todavía no se conecta al proxy ni cifra sus peticiones: el canal solo está probado con el cliente de prueba del proxy. Quien robe la llave privada del proxy puede descifrar el tráfico que haya capturado antes, porque la llave de cada petición viaja envuelta con ella.\\
+Evidencia & \texttt{RequestOpenerTest} y \texttt{ResponseOpenerTest} (proxy) rechazan un bit alterado, otra llave y una respuesta reflejada; \texttt{FreshnessGuardTest}, los mensajes viejos o repetidos; \texttt{TlsPolicyTest} y \texttt{TrustStoreLoaderTest} revisan la configuración de TLS. La prueba anti-\textit{sniffing} (E-35, P-01) lo muestra con una captura de Wireshark del cliente de prueba del proxy.\\ \hline
+Riesgo residual & El cliente JavaFX ya tiene las clases del canal cifrado, pero todavía no las usa: el canal solo está probado con el cliente de prueba del proxy. Quien robe la llave privada del proxy puede descifrar el tráfico que haya capturado antes, porque la llave de cada petición viaja envuelta con ella.\\
 \end{fichacaso}
 
 \vulnerabilidad{V-02: Concatenación de SQL}{sec:v02}
@@ -110,7 +110,7 @@ Vulnerabilidad & Cualquiera puede cambiar el usuario o el rol del token y el ser
 Amenaza & Un operador cambia \texttt{OPERADOR} por \texttt{AUTORIZADOR} en su propio token, o vuelve a usar un token después de cerrar sesión.\\ \hline
 Riesgo & El operador aprueba sus propias órdenes: se rompe la segregación de funciones (E-05) y puede mover dinero sin un segundo responsable.\\ \hline
 OWASP Top 10:2025 & A01 Broken Access Control: incluye alterar o repetir un JWT para cambiar los permisos.\\ \hline
-CWE & CWE-347, verificación incorrecta de una firma criptográfica.\\ \hline
+CWE & CWE-347, verificación incorrecta de una firma criptográfica. OWASP lo asigna a A04 Cryptographic Failures; la ficha va en A01 porque el daño es que un usuario cambie sus permisos.\\ \hline
 Severidad sin el control & \celda{\texttt{CVSS:3.1/AV:N/AC:L/PR:L/UI:N/S:U/C:H/I:H/A:N}: 8.1, alta.
 \begin{itemize}
   \item \texttt{AV:N}: el token alterado viaja por la red como cualquier petición.
@@ -127,7 +127,7 @@ Control en SecureVault & \celda{\begin{itemize}
   \item En cada petición, el Core revisa la firma con una comparación de tiempo constante, el vencimiento y la revocación, y decide el permiso con el rol del token, no con lo que diga la petición (E-22).
   \item Aun con un rol falso, aprobar una orden pide la firma RSA del autorizador, y MySQL impide que el solicitante apruebe su propia orden.
 \end{itemize}}\\ \hline
-Evidencia & \texttt{TokenCodecTest} rechaza un token con un bit cambiado; \texttt{SessionGateTest}, un rol que no corresponde a la acción; \texttt{RevokedTokenRepositoryDatabaseTest}, un token revocado. La prueba de no repudio e integridad del token (E-37) lo muestra con el servidor en marcha.\\ \hline
+Evidencia & \texttt{TokenCodecTest} rechaza un token con un bit cambiado; \texttt{SessionGateTest}, un rol que no corresponde a la acción; \texttt{RevokedTokenRepositoryDatabaseTest}, un token revocado. La prueba de no repudio e integridad del token (E-37, P-03) corre estas pruebas del Core.\\ \hline
 Riesgo residual & Quien robe la llave HMAC del Core puede firmar tokens válidos. Un token robado sirve hasta 15 minutos o hasta que su dueño cierre sesión. El cliente JavaFX todavía no guarda ni envía el token.\\
 \end{fichacaso}
 
@@ -166,10 +166,10 @@ Vulnerabilidad & Quien tenga esa cuenta o acceso a MySQL puede cambiar o borrar 
 Amenaza & Un empleado con acceso a la base, o quien robe la contraseña de la aplicación, borra o cambia la fila que lo muestra aprobando una orden fraudulenta.\\ \hline
 Riesgo & Se pierden la trazabilidad y el no repudio: no queda evidencia para investigar el fraude.\\ \hline
 OWASP Top 10:2025 & A09 Security Logging and Alerting Failures: pide proteger la integridad de los registros, por ejemplo con tablas de solo inserción.\\ \hline
-CWE & CWE-732, permisos incorrectos sobre un recurso crítico.\\ \hline
-Severidad sin el control & \celda{\texttt{CVSS:3.1/AV:N/AC:L/PR:L/UI:N/S:U/C:N/I:H/A:N}: 6.5, media.
+CWE & CWE-732, permisos incorrectos sobre un recurso crítico. OWASP lo asigna a A01 Broken Access Control; la ficha va en A09 porque lo que se pierde es la integridad de la bitácora.\\ \hline
+Severidad sin el control & \celda{\texttt{CVSS:3.1/AV:L/AC:L/PR:L/UI:N/S:U/C:N/I:H/A:N}: 5.5, media.
 \begin{itemize}
-  \item \texttt{AV:N}: un cliente de MySQL se conecta por la red al puerto 3306.
+  \item \texttt{AV:L}: MySQL solo escucha en \texttt{127.0.0.1} y la cuenta de la aplicación solo entra desde esa dirección, así que hay que trabajar en la computadora del Core.
   \item \texttt{AC:L}: basta con un \texttt{UPDATE} o un \texttt{DELETE}.
   \item \texttt{PR:L}: necesita la contraseña de la cuenta de la aplicación o una cuenta de la base.
   \item \texttt{UI:N}: nadie más interviene.
@@ -180,22 +180,22 @@ Severidad sin el control & \celda{\texttt{CVSS:3.1/AV:N/AC:L/PR:L/UI:N/S:U/C:N/I
 \end{itemize}
 CVSS mide el daño técnico; el daño real, perder la prueba de un fraude, es mayor.}\\ \hline
 Control en SecureVault & \celda{\begin{itemize}
-  \item Cada fila lleva un HMAC-SHA256 de sus datos y del hash de la fila anterior, con una llave que solo tiene el Core, y un ancla fuera de la base guarda el último hash (E-26).
+  \item Cada fila lleva un HMAC-SHA256 de sus datos y del hash de la fila anterior, con una llave que solo tiene el Core, y un ancla fuera de la base guarda el último hash (E-26). E-36 pide una cadena SHA-256; se usa HMAC-SHA256 porque con un SHA-256 sin llave quien escribe en MySQL recalcula la cadena después de cambiar una fila, y borrar las últimas filas no rompería nada.
   \item La cuenta \texttt{securevault\_app} solo tiene \texttt{SELECT} e \texttt{INSERT} sobre la bitácora (E-29).
   \item El Core verifica la cadena al arrancar y no escribe si el ancla no coincide; el auditor la verifica cuando quiera (CU-09).
 \end{itemize}}\\ \hline
-Evidencia & \texttt{AuditChainVerifierTest} y \texttt{AuditChainDatabaseTest} prueban la cadena y el ancla; \texttt{VerifyIntegrityHandlerTest}, la respuesta al auditor. La prueba de integridad de la bitácora (E-36) cambia una fila a mano en MySQL y muestra la alerta.\\ \hline
+Evidencia & \texttt{AuditChainVerifierTest} y \texttt{AuditChainDatabaseTest} prueban la cadena y el ancla; \texttt{VerifyIntegrityHandlerTest}, la respuesta al auditor. La prueba de integridad de la bitácora (E-36, P-02) cambia una fila a mano en MySQL y muestra la alerta en el arranque del Core.\\ \hline
 Riesgo residual & Un administrador de MySQL que borre filas no se puede impedir, solo detectar; si además tuviera la llave del Core y el ancla, podría rehacer la cadena. La verificación no detecta una orden decidida que vuelve a \texttt{PENDIENTE}.\\
 \end{fichacaso}
 
 \vulnerabilidad{V-06: Credenciales expuestas en memoria}{sec:v06}
 \begin{fichacaso}
-Bug & La contraseña se lee con \texttt{getText()} y se guarda en un \texttt{String}, y la llave compartida del proxy está escrita como constante en el código.\\ \hline
-Vulnerabilidad & Un \texttt{String} es inmutable: la contraseña se queda en el \textit{heap} hasta que pasa el recolector de basura y no se puede borrar. La constante queda en el código fuente y en el \texttt{.class}.\\ \hline
-Amenaza & Un programa malicioso con los permisos del usuario, alguien que obtiene un volcado de memoria de la JVM o el archivo de paginación, o quien lea el código.\\ \hline
-Riesgo & Con la contraseña, y si además obtiene el código TOTP, suplanta al usuario; con la llave compartida firma sobres como si fuera el proxy.\\ \hline
+Bug & La contraseña y el código TOTP se leen con \texttt{getText()} y se guardan en un \texttt{String} hasta que se envían.\\ \hline
+Vulnerabilidad & Un \texttt{String} es inmutable: la contraseña se queda en el \textit{heap} hasta que pasa el recolector de basura y no se puede borrar.\\ \hline
+Amenaza & Un programa malicioso con los permisos del usuario, o alguien que obtiene un volcado de memoria de la JVM o el archivo de paginación.\\ \hline
+Riesgo & Con la contraseña, y si además obtiene un código TOTP vigente, suplanta al usuario.\\ \hline
 OWASP Top 10:2025 & A06 Insecure Design, que incluye guardar información sensible en claro en la memoria.\\ \hline
-CWE & CWE-316, información sensible en claro en la memoria; CWE-798, credenciales escritas en el código.\\ \hline
+CWE & CWE-316, información sensible en claro en la memoria.\\ \hline
 Severidad sin el control & \celda{\texttt{CVSS:3.1/AV:L/AC:H/PR:L/UI:N/S:U/C:H/I:N/A:N}: 4.7, media.
 \begin{itemize}
   \item \texttt{AV:L}: hay que ejecutar un programa en la computadora o tener un volcado de su memoria.
@@ -203,17 +203,16 @@ Severidad sin el control & \celda{\texttt{CVSS:3.1/AV:L/AC:H/PR:L/UI:N/S:U/C:H/I
   \item \texttt{PR:L}: necesita una cuenta en la computadora con los permisos del usuario que corre el programa.
   \item \texttt{UI:N}: el usuario no tiene que hacer nada especial.
   \item \texttt{S:U}: el daño se queda en SecureVault.
-  \item \texttt{C:H}: obtiene contraseñas o la llave compartida del proxy.
+  \item \texttt{C:H}: obtiene la contraseña del usuario.
   \item \texttt{I:N}: leer la memoria no cambia nada por sí mismo.
   \item \texttt{A:N}: el servicio sigue funcionando.
 \end{itemize}}\\ \hline
 Control en SecureVault & \celda{\begin{itemize}
   \item Contraseñas, códigos y llaves viajan en \texttt{char[]} o \texttt{byte[]} y se borran con \texttt{Arrays.fill} en cuanto se usan; \texttt{Password} falla si se usa después de borrarse (E-15).
-  \item La llave compartida se lee de la variable de entorno \texttt{SV\_PROXY\_PSK} (E-19).
   \item La base solo guarda el PBKDF2 de cada contraseña, y la contraseña sola no basta para entrar (MFA).
 \end{itemize}}\\ \hline
 Evidencia & \texttt{SecretTest} y \texttt{PasswordTest} prueban el borrado y que no se puede usar un secreto borrado.\\ \hline
-Riesgo residual & Java obliga a pasar por \texttt{String} al leer la variable de entorno, al armar la conexión JDBC y al leer el JSON de la petición, y \texttt{SecretKeySpec} guarda su propia copia de la llave: esas copias no se pueden borrar. El cliente JavaFX todavía no aplica esta regla.\\
+Riesgo residual & Java obliga a pasar por \texttt{String} al leer las llaves de las variables de entorno, al armar la conexión JDBC y al leer el JSON de la petición, y \texttt{SecretKeySpec} guarda su propia copia de cada llave: esas copias no se pueden borrar. El cliente JavaFX todavía no aplica esta regla. Las llaves compartidas no van en el código, sino en variables de entorno (E-19): escribirlas en el código sería otra debilidad, CWE-798, de A07 Authentication Failures.\\
 \end{fichacaso}
 
 \section{Protocolo de pruebas}
