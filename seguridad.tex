@@ -218,12 +218,12 @@ Riesgo residual & Java obliga a pasar por \texttt{String} al leer las llaves de 
 \section{Protocolo de pruebas del proxy y del Core}
 \label{sec:protocolo}
 
-El equipo comprueba tres controles de la matriz (E-34): que el tráfico capturado no se puede leer (E-35, V-01), que un cambio a mano en la bitácora se detecta (E-36, V-05) y que el Core rechaza un token o una firma con un bit alterado (E-37, V-03). El cliente JavaFX todavía no se conecta al proxy, así que las pruebas usan lo que hoy recorre el sistema real: \texttt{LiveProxyPingTest}, el cliente de prueba del proxy, que cifra una petición igual que debe hacerlo el cliente; el registro de arranque del Core, que verifica la cadena de la bitácora; y las pruebas automáticas del Core. Cada prueba indica su objetivo, su alcance, la configuración, los pasos, el resultado esperado y el obtenido, con capturas de cada consola y de Wireshark. Las capturas se guardan en la carpeta \texttt{capturas} con el nombre que indica cada figura, y la captura de paquetes se entrega como \texttt{E-35-anti-sniffing.pcapng}.
+El equipo comprueba tres controles de la matriz (E-34): que el tráfico capturado no se puede leer (E-35, V-01), que un cambio a mano en la bitácora se detecta (E-36, V-05) y que el Core rechaza un token o una firma con un bit alterado (E-37, V-03). El cliente JavaFX todavía no se conecta al proxy, así que las pruebas usan lo que hoy recorre el sistema real: \texttt{LiveProxyPingTest}, el cliente de prueba del proxy, que cifra una petición igual que debe hacerlo el cliente; el registro de arranque del Core, que verifica la cadena de la bitácora; y las pruebas automáticas del Core. Cada prueba indica su objetivo, su alcance, la configuración, los pasos, el resultado esperado y el obtenido, con capturas de cada consola y de Wireshark. Las pruebas se hicieron el 11 de diciembre de 2026, entre las 13:15 y las 13:26, y la captura de paquetes se entrega como \texttt{E-35-anti-sniffing.pcapng}.
 
 \subsection{Configuración}
 \label{sec:configuracion-pruebas}
 
-Las pruebas usan la base cargada con el script del proyecto y la configuración de la Tabla~\ref{tab:configuracion}. Si todo corre en una sola computadora, las direcciones son \texttt{127.0.0.1} y Wireshark captura en el adaptador de \textit{loopback} de Npcap.
+Las pruebas corrieron en una sola computadora que hace el papel de las tres de la Tabla~\ref{tab:configuracion}: cada una es una carpeta con su copia del módulo, compilada con JDK 8 a partir de la misma versión del código, y con su propia consola. Por eso todas las direcciones son \texttt{127.0.0.1} y Wireshark captura en el adaptador de \textit{loopback} de Npcap. La base se cargó con el script del proyecto en una instancia de MySQL para pruebas que escucha en \texttt{127.0.0.1:3307}; el Core apunta a ella en \texttt{db.url}.
 
 \begin{table}[H]
     \centering
@@ -234,15 +234,15 @@ Las pruebas usan la base cargada con el script del proyecto y la configuración 
         \toprule
         \rowcolor{azulmarino}\enc{Elemento} & \enc{Computadora} & \enc{Configuración} \\
         \midrule
-        Core y MySQL & PC 1, \pendiente{IP} & \texttt{server.host} con la IP de la PC 1 y \texttt{server.port} 9443 con TLS; MySQL solo en \texttt{127.0.0.1:3306}, con \texttt{sslMode=REQUIRED} y la cuenta \texttt{securevault\_app}; llaves en variables de entorno. \\ \hline
-        Proxy & PC 2, \pendiente{IP} & \texttt{listen.host} con la IP de la PC 2 y \texttt{listen.port} 9500; \texttt{core.host} con la IP de la PC 1 y \texttt{core.port} 9443; 5 peticiones por segundo y 4 conexiones por IP. \\ \hline
-        Cliente de prueba & PC 3, \pendiente{IP} & \texttt{LiveProxyPingTest} en la carpeta del proxy, con las variables \texttt{SV\_LIVE\_PROXY\_HOST} (IP de la PC 2), \texttt{SV\_LIVE\_PROXY\_PORT} (9500) y \texttt{SV\_LIVE\_PROXY\_CERT} (ruta de \texttt{proxy.cer}). \\ \hline
-        Wireshark & PC 2 & Ve los dos tramos que pasan por el proxy: cliente--proxy (9500) y proxy--Core (9443). \\
+        Core y MySQL & PC 1, \texttt{127.0.0.1} & \texttt{server.host} con la IP de la PC 1 y \texttt{server.port} 9443 con TLS; MySQL solo en \texttt{127.0.0.1} (puerto 3307 en las pruebas), con \texttt{sslMode=REQUIRED} y la cuenta \texttt{securevault\_app}; llaves en variables de entorno. \\ \hline
+        Proxy & PC 2, \texttt{127.0.0.1} & \texttt{listen.host} con la IP de la PC 2 y \texttt{listen.port} 9500; \texttt{core.host} con la IP de la PC 1 y \texttt{core.port} 9443; 5 peticiones por segundo y 4 conexiones por IP. \\ \hline
+        Cliente de prueba & PC 3, \texttt{127.0.0.1} & \texttt{LiveProxyPingTest} en la carpeta del proxy, con las variables \texttt{SV\_LIVE\_PROXY\_HOST} (IP de la PC 2), \texttt{SV\_LIVE\_PROXY\_PORT} (9500) y \texttt{SV\_LIVE\_PROXY\_CERT} (ruta de \texttt{proxy.cer}). \\ \hline
+        Wireshark & PC 2 & Adaptador de \textit{loopback} de Npcap. Ve los dos tramos que pasan por el proxy: cliente--proxy (9500) y proxy--Core (9443). \\
         \bottomrule
     \end{tabularx}
 \end{table}
 
-\captura{consolas.png}{Consolas del Core (\texttt{TLS server listening on}) y del proxy (\texttt{Listening for clients on}) en marcha.}{fig:consolas}
+\captura{consolas.png}{Consolas del Core (arriba) y del proxy (abajo) en marcha a las 13:15. El Core se conecta a MySQL, verifica la bitácora (\texttt{Audit log verified: INTACT}) y escucha en \texttt{127.0.0.1:9443}; el proxy reenvía al Core en esa dirección y escucha a los clientes en \texttt{127.0.0.1:9500}.}{fig:consolas}
 
 \prueba{P-01: Anti-sniffing (E-35)}{sec:p01}
 \begin{fichacaso}
@@ -252,7 +252,7 @@ Alcance & La petición la envía \texttt{LiveProxyPingTest}, el cliente de prueb
 Herramientas & Wireshark con Npcap en la PC 2; Maven y JDK 8 en la PC 3, con la carpeta del proxy y \texttt{proxy.cer}.\\ \hline
 Precondiciones & Core y proxy en marcha (Figura~\ref{fig:consolas}); pasaron 2 minutos desde que arrancó el proxy, que antes rechaza todo como posible repetición; los relojes de las tres computadoras están sincronizados (el proxy acepta 120 segundos de diferencia y el Core, 30).\\ \hline
 Pasos & \celda{\begin{enumerate}
-  \item En Wireshark, capturar en la interfaz de la red local con el filtro de captura \texttt{tcp port 9500 or tcp port 9443}.
+  \item En Wireshark, capturar en la interfaz de la red local (en una sola computadora, el adaptador de \textit{loopback}) con el filtro de captura \texttt{tcp port 9500 or tcp port 9443}.
   \item En la PC 3, en la carpeta del proxy, definir \texttt{SV\_LIVE\_PROXY\_HOST}, \texttt{SV\_LIVE\_PROXY\_PORT} y \texttt{SV\_LIVE\_PROXY\_CERT} como en la Tabla~\ref{tab:configuracion} y ejecutar \texttt{mvn test -Dtest=LiveProxyPingTest}.
   \item Comprobar que la consola del test muestra \texttt{Core answered through the proxy} con el mensaje \texttt{PONG} y que el test pasa.
   \item Detener la captura y guardarla como \texttt{E-35-anti-sniffing.pcapng}.
@@ -260,13 +260,13 @@ Pasos & \celda{\begin{enumerate}
   \item Abrir \textit{Follow} $\rightarrow$ \textit{TCP Stream} de la conexión al puerto 9500 y de la conexión al 9443. Si Wireshark no reconoce el 9443 como TLS, usar \textit{Decode As} $\rightarrow$ TLS.
 \end{enumerate}}\\ \hline
 Resultado esperado & El test recibe \texttt{PONG}, pero ninguna búsqueda encuentra nada en la captura. En el puerto 9500 solo hay una línea JSON con los campos \texttt{key}, \texttt{iv} y \texttt{data} en Base64, y la respuesta con \texttt{iv} y \texttt{data}; en el 9443, Wireshark muestra el saludo TLS y registros \textit{Application Data}.\\ \hline
-Resultado obtenido & \pendiente{lo que observó el equipo.}\\
+Resultado obtenido & Cumple. El test recibió \texttt{PONG} con estado \texttt{OK} a las 13:19:15, cuatro minutos después de arrancar el proxy, y pasó (Figura~\ref{fig:e35ping}). La captura tiene 48 paquetes en dos conexiones: cliente de prueba--proxy en el 9500 y proxy--Core en el 9443. La búsqueda de \texttt{PING} no encontró ningún paquete (Figura~\ref{fig:e35busqueda}), y en el archivo tampoco aparecen \texttt{PONG}, \texttt{action} ni \texttt{status}. En el 9500 solo se ve la línea JSON con \texttt{iv}, \texttt{data} y \texttt{key} en Base64 y la respuesta con \texttt{iv} y \texttt{data} (Figura~\ref{fig:e35clienteproxy}); en el 9443, el proxy y el Core negocian TLS 1.3 con \texttt{TLS\_AES\_256\_GCM\_SHA384} y el resto son registros \textit{Application Data} (Figura~\ref{fig:e35proxycore}).\\
 \end{fichacaso}
 
-\captura{e35-ping.png}{P-01: el cliente de prueba recibe \texttt{PONG} del Core a través del proxy.}{fig:e35ping}
-\captura{e35-busqueda.png}{P-01: la búsqueda de \texttt{PING} en los paquetes no encuentra nada.}{fig:e35busqueda}
-\captura{e35-cliente-proxy.png}{P-01: flujo TCP cliente de prueba--proxy (puerto 9500).}{fig:e35clienteproxy}
-\captura{e35-proxy-core.png}{P-01: tramo proxy--Core en TLS (puerto 9443).}{fig:e35proxycore}
+\captura{e35-ping.png}{P-01: el cliente de prueba recibe \texttt{PONG} del Core a través del proxy. A las 13:19:15 la consola muestra \texttt{Core answered through the proxy} con estado \texttt{OK}, y Maven reporta una prueba sin fallas (\texttt{BUILD SUCCESS}).}{fig:e35ping}
+\captura{e35-busqueda.png}{P-01: la búsqueda de \texttt{PING} en los paquetes no encuentra nada. Wireshark busca la cadena en los bytes de los 48 paquetes, en ASCII y UTF-16 (\textit{Narrow \& Wide}), y responde \textit{No packet contained that string}; la lista muestra las conexiones al 9500 y al 9443.}{fig:e35busqueda}
+\captura{e35-cliente-proxy.png}{P-01: flujo TCP cliente de prueba--proxy (puerto 9500). En rojo, la petición: una línea JSON con \texttt{iv}, \texttt{data} y \texttt{key} en Base64; en azul, la respuesta, con \texttt{iv} y \texttt{data}. Solo se leen los nombres de los campos.}{fig:e35clienteproxy}
+\captura{e35-proxy-core.png}{P-01: tramo proxy--Core en TLS (puerto 9443). Con el filtro \texttt{tcp.port == 9443 \&\& tls} quedan 15 paquetes: el saludo de TLS 1.3 y registros \textit{Application Data}, cuyo contenido solo aparece cifrado.}{fig:e35proxycore}
 
 \prueba{P-02: Integridad de la bitácora (E-36)}{sec:p02}
 \begin{fichacaso}
@@ -284,12 +284,12 @@ Pasos & \celda{\begin{enumerate}
   \item Detener el Core y volver a arrancarlo.
 \end{enumerate}}\\ \hline
 Resultado esperado & En el paso 4, MySQL niega el cambio con el error 1142. En el paso 6, el registro de arranque del Core muestra en nivel \texttt{ERROR} \texttt{Audit log is NOT consistent: ENTRY\_ALTERED (first altered entry: N)}, y el Core sigue en marcha.\\ \hline
-Resultado obtenido & \pendiente{lo que observó el equipo.}\\
+Resultado obtenido & Cumple. Antes del cambio, el Core arrancó con \texttt{Audit log verified: INTACT} (Figura~\ref{fig:e36integra}). La bitácora tenía una fila, la 1 (\texttt{PETICION\_RECHAZADA}). Con \texttt{securevault\_app}, MySQL negó el cambio con \texttt{ERROR 1142 (42000)}, \texttt{UPDATE command denied}; como \texttt{root} el cambio pasó y el detalle quedó «Registro cambiado a mano» (Figura~\ref{fig:e36mysql}). Al volver a arrancar, el Core registró en nivel \texttt{ERROR} \texttt{Audit log is NOT consistent: ENTRY\_ALTERED (first altered entry: 1)} y siguió en marcha (Figura~\ref{fig:e36alerta}).\\
 \end{fichacaso}
 
-\captura{e36-integra.png}{P-02: arranque del Core antes del cambio, con la cadena íntegra.}{fig:e36integra}
-\captura{e36-mysql.png}{P-02: el cambio negado a \texttt{securevault\_app} y hecho como \texttt{root}.}{fig:e36mysql}
-\captura{e36-alerta.png}{P-02: alerta \texttt{ENTRY\_ALTERED} en el arranque del Core.}{fig:e36alerta}
+\captura{e36-integra.png}{P-02: arranque del Core antes del cambio, con la cadena íntegra. A las 13:25:37 el Core se conecta a MySQL y registra \texttt{Audit log verified: INTACT}.}{fig:e36integra}
+\captura{e36-mysql.png}{P-02: el cambio negado a \texttt{securevault\_app} y hecho como \texttt{root}. La bitácora tiene una fila (\texttt{PETICION\_RECHAZADA}); la cuenta de la aplicación recibe el error 1142, \texttt{root} cambia el detalle a «Registro cambiado a mano» y la última consulta lo muestra.}{fig:e36mysql}
+\captura{e36-alerta.png}{P-02: alerta \texttt{ENTRY\_ALTERED} en el arranque del Core. A las 13:25:43 el Core registra en nivel \texttt{ERROR} que la bitácora no es consistente desde la fila 1, y sigue escuchando en el 9443.}{fig:e36alerta}
 
 \prueba{P-03: No repudio e integridad del token (E-37)}{sec:p03}
 \begin{fichacaso}
@@ -309,11 +309,11 @@ Pasos con la firma & \celda{\begin{enumerate}
   \item Con MySQL en marcha, ejecutar \texttt{mvn test -Dtest=StoredOrderRepositoryDatabaseTest}: guarda una orden firmada en la base, la lee y verifica su firma (\texttt{findByFolio\_FixedVector\_OpensWithValidSignature}), y al final revierte la transacción.
 \end{enumerate}}\\ \hline
 Resultado esperado & Todas las pruebas pasan y ninguna se salta. Con el token alterado, el Core lo rechaza por firma incorrecta y la petición recibe el código 100. Con la firma alterada, la orden se reporta como \texttt{INVALID\_SIGNATURE}: el Core responde 400, cierra la conexión y anota \texttt{ORDEN\_ALTERADA}. La orden leída de MySQL se verifica con la llave de la base.\\ \hline
-Resultado obtenido & \pendiente{lo que observó el equipo.}\\
+Resultado obtenido & Cumple. Con el token, \texttt{SessionGateTest} y \texttt{TokenCodecTest} corrieron 44 pruebas sin fallas ni pruebas saltadas, entre ellas las cuatro del paso 2, y \texttt{RequestHandlerTest} corrió 55, incluida \texttt{handle\_LogoutWithForgedToken\_ReturnsAuthenticationCode} (Figura~\ref{fig:e37token}). Con la firma, \texttt{OrderOpenerTest} y \texttt{GetOrderHandlerTest} corrieron 73 pruebas sin fallas, incluidas las del paso 1; en \texttt{RequestHandlerTest} pasaron las tres del paso 2, y \texttt{StoredOrderRepositoryDatabaseTest} corrió sus 13 pruebas sin saltarse ninguna: la orden se guardó, se leyó de MySQL y su firma se verificó (Figura~\ref{fig:e37firma}). Todas las ejecuciones terminaron en \texttt{BUILD SUCCESS}.\\
 \end{fichacaso}
 
-\captura{e37-token.png}{P-03: pruebas del token alterado (código 100).}{fig:e37token}
-\captura{e37-firma.png}{P-03: pruebas de la orden con la firma alterada (código 400) y de la orden leída de MySQL.}{fig:e37firma}
+\captura{e37-token.png}{P-03: pruebas del token alterado (código 100). \texttt{SessionGateTest} (16 pruebas) y \texttt{TokenCodecTest} (28) pasan, incluidas las del bit cambiado en el contenido y en la firma del token; después pasa \texttt{RequestHandlerTest} (55), con la petición que lleva un token falsificado.}{fig:e37token}
+\captura{e37-firma.png}{P-03: pruebas de la orden con la firma alterada (código 400) y de la orden leída de MySQL. Pasan \texttt{OrderOpenerTest} (49 pruebas) y \texttt{GetOrderHandlerTest} (24), las tres de la orden alterada en \texttt{RequestHandlerTest} y las 13 de \texttt{StoredOrderRepositoryDatabaseTest}, sin fallas ni pruebas saltadas.}{fig:e37firma}
 
 \subsection{Resultados y conclusiones}
 \label{sec:resultados}
@@ -327,11 +327,13 @@ Resultado obtenido & \pendiente{lo que observó el equipo.}\\
         \toprule
         \rowcolor{azulmarino}\enc{Prueba} & \enc{Resultado esperado} & \enc{Obtenido} \\
         \midrule
-        P-01 Anti-sniffing (E-35) & El cliente de prueba recibe \texttt{PONG} y ni la petición ni la respuesta aparecen legibles en la captura. & \pendiente{sí o no} \\ \hline
-        P-02 Bitácora (E-36) & El arranque del Core muestra \texttt{ENTRY\_ALTERED} en el registro cambiado. & \pendiente{sí o no} \\ \hline
-        P-03 Token y firma (E-37) & Las pruebas del Core rechazan el token alterado (código 100) y la firma alterada (código 400). & \pendiente{sí o no} \\
+        P-01 Anti-sniffing (E-35) & El cliente de prueba recibe \texttt{PONG} y ni la petición ni la respuesta aparecen legibles en la captura. & Sí (Figuras~\ref{fig:e35ping} a~\ref{fig:e35proxycore}). \\ \hline
+        P-02 Bitácora (E-36) & El arranque del Core muestra \texttt{ENTRY\_ALTERED} en el registro cambiado. & Sí (Figuras~\ref{fig:e36integra} a~\ref{fig:e36alerta}). \\ \hline
+        P-03 Token y firma (E-37) & Las pruebas del Core rechazan el token alterado (código 100) y la firma alterada (código 400). & Sí (Figuras~\ref{fig:e37token} y~\ref{fig:e37firma}). \\
         \bottomrule
     \end{tabularx}
 \end{table}
 
-\pendiente{conclusiones del equipo con lo que se observó en las tres pruebas.}
+Las tres pruebas dieron el resultado esperado. Quien captura el tráfico solo ve sobres en Base64 y registros TLS: puede saber cuándo y cuánto se comunican los componentes, pero no qué se pide ni qué responde el Core (V-01). La cuenta de la aplicación no puede cambiar la bitácora, y cuando un administrador de MySQL lo hace, el Core lo detecta al verificar la cadena y señala la primera fila alterada; el cambio no se impide ni se deshace, solo se detecta, y la base queda marcada hasta que se recargue (V-05). Un bit cambiado en el token o en la firma de una orden basta para que el Core rechace la petición con el código 100 o 400 y, en el caso de la orden, cierre la conexión y registre \texttt{ORDEN\_ALTERADA} (V-03).
+
+Las pruebas tienen tres límites. Corrieron en una sola computadora, así que el tráfico pasó por el adaptador de \textit{loopback} y no por la red local. La petición de P-01 fue un \texttt{PING} del cliente de prueba, no una sesión del cliente JavaFX con credenciales. Por último, la alerta de P-02 y los rechazos de P-03 se ven en la consola del Core y en sus pruebas automáticas, no en el módulo Auditor ni en una petición enviada por el proxy. Cuando el cliente JavaFX use el canal cifrado, las mismas pruebas se pueden repetir de punta a punta con él.
