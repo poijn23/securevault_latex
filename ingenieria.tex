@@ -628,32 +628,35 @@ Flujo normal & \celda{\begin{enumerate}
   \item El auditor selecciona «Verificar integridad».
   \item El cliente envía \texttt{VERIFY\_INTEGRITY} (ver EX-02).
   \item El Core verifica el token y el rol (ver FA-01).
-  \item El Core recorre la bitácora desde la primera fila: en cada una recalcula el HMAC-SHA256 de sus datos junto con el hash de la fila anterior y lo compara con el hash guardado (ver FA-02).
-  \item El Core compara el último hash con el ancla, un archivo fuera de la base que guarda el hash más reciente (ver FA-03).
-  \item El Core revisa cada orden: que sus campos se descifren, que sus documentos estén completos y coincidan con su SHA-256, y que las firmas del solicitante y del autorizador se verifiquen (ver FA-04).
-  \item El Core registra \texttt{BITACORA\_VERIFICADA} con el resultado (ver EX-01).
+  \item Sin dejar que nadie escriba en la bitácora mientras tanto, el Core lee todas sus filas y el ancla, un archivo fuera de la base que guarda el hash más reciente (ver EX-01).
+  \item El Core recorre la bitácora desde la primera fila: en cada una recalcula el HMAC-SHA256 de sus datos junto con el hash de la fila anterior, lo compara con el hash guardado y revisa que el hash anterior guardado sea el de la fila previa (ver FA-02).
+  \item El Core compara el último hash con el ancla (ver FA-03).
+  \item El Core registra \texttt{BITACORA\_VERIFICADA} con el estado de la cadena: resultado \texttt{EXITO} solo si es \texttt{INTACT} y \texttt{FALLO} en otro caso (ver EX-01).
+  \item El Core revisa cada orden, de la más vieja a la más nueva: que sus campos se descifren, que sus documentos estén completos y coincidan con su SHA-256 y que la firma del solicitante se verifique; si está decidida, que quien la decidió sea autorizador y no el solicitante y que su firma se verifique sobre el texto del dictamen (CU-07, RN-04); si está pendiente, que no tenga datos de dictamen (ver FA-04).
+  \item El Core responde el estado de la cadena y el veredicto de cada orden, \texttt{CORRECTA} o \texttt{CORRUPTA} con su motivo.
   \item El sistema muestra que la bitácora y las órdenes están íntegras.
   \item Fin del caso de uso.
 \end{enumerate}}\\ \hline
-Flujos alternos & \celda{\textbf{FA-01 Sesión o rol no válidos.} Si el token venció o fue revocado, el Core responde 100 y registra \texttt{SESION\_RECHAZADA}, y el sistema pide iniciar sesión (CU-01). Si el rol no es \texttt{AUDITOR}, responde 200 y registra \texttt{PERMISO\_DENEGADO}.\par
-\textbf{FA-02 Cadena rota.} Si una fila se modificó, el Core informa la primera fila rota y el sistema muestra una alerta. Continúa en el paso 6.\par
-\textbf{FA-03 Bitácora incompleta.} Si faltan filas al final o el ancla no coincide, el Core lo informa y el sistema muestra una alerta. Continúa en el paso 6.\par
-\textbf{FA-04 Orden corrupta.} El Core informa cada orden que no pasa la revisión, con su motivo, y el sistema la marca.}\\ \hline
-Excepciones & \celda{\textbf{EX-01 Fallo del servidor.} Si falla la base o la bitácora, el Core responde 500.\par
+Flujos alternos & \celda{\textbf{FA-01 Sesión o rol no válidos.} Si el token no es válido (por ejemplo, venció, fue revocado o la cuenta cambió), el Core responde 100 y registra \texttt{SESION\_RECHAZADA}, y el sistema pide iniciar sesión (CU-01). Si el rol no es \texttt{AUDITOR}, responde 200 y registra \texttt{PERMISO\_DENEGADO}.\par
+\textbf{FA-02 Cadena rota.} Si una fila se modificó, se insertó a mano o no se puede leer (\texttt{ENTRY\_ALTERED}), o se borraron filas justo antes de una fila auténtica (\texttt{ENTRIES\_MISSING\_BEFORE}), el Core deja de recorrer e informa el estado y la primera fila rota, y el sistema muestra una alerta. Continúa en el paso 7.\par
+\textbf{FA-03 Bitácora incompleta.} Si se borraron filas del final (\texttt{ENTRIES\_MISSING\_AT\_END}), falta el ancla (\texttt{ANCHOR\_MISSING}) o el ancla apunta a una fila dos o más lugares atrás (\texttt{ANCHOR\_STALE}), el Core lo informa y el sistema muestra una alerta. En esos estados el Core no acepta filas nuevas en la bitácora: responde sin registrar \texttt{BITACORA\_VERIFICADA} (\texttt{recorded} falso), y como el inicio de sesión también escribe, nadie puede iniciar sesión; la alerta solo se ve con un token anterior al daño o en el registro de arranque del Core. Si el ancla está solo una fila atrás (\texttt{ANCHOR\_BEHIND}), la cadena se considera consistente, pero el sistema también muestra una alerta. Continúa en el paso 7.\par
+\textbf{FA-04 Orden corrupta.} Por cada orden que no pasa la revisión, el Core informa su motivo y registra \texttt{ORDEN\_ALTERADA} con su folio, o con su número si la fila no se puede leer; el sistema la marca. Si no puede registrarla, lo anota en su registro y sigue.}\\ \hline
+Excepciones & \celda{\textbf{EX-01 Fallo del servidor.} Si falla la base o no se puede leer el ancla, o la cadena es consistente y no se puede registrar \texttt{BITACORA\_VERIFICADA}, el Core responde 500. Si la cadena está rota y no se puede registrar, responde el estado con \texttt{recorded} falso. Si se pierde la conexión con la base mientras revisa las órdenes, responde 500 y no registra ninguna orden.\par
 \textbf{EX-02 Sin respuesta o sin conexión.} El cliente no reenvía la petición y avisa que no se pudo enviar.}\\ \hline
 Postcondiciones & \celda{\begin{itemize}
   \item \textbf{POST-01} Nada se corrige: el Core solo informa.
-  \item \textbf{POST-02} La bitácora tiene \texttt{BITACORA\_VERIFICADA} con el resultado.
+  \item \textbf{POST-02} La bitácora tiene \texttt{BITACORA\_VERIFICADA} con el estado de la cadena, salvo en FA-03, y una fila \texttt{ORDEN\_ALTERADA} por cada orden corrupta. Cada verificación posterior vuelve a registrar las mismas órdenes.
 \end{itemize}}\\ \hline
 Reglas de negocio & \celda{\begin{itemize}
   \item \textbf{RN-01} El hash de cada fila es un HMAC-SHA256 con una llave que solo tiene el Core: quien cambie una fila en MySQL no puede recalcularlo \parencite{krawczyk1997hmac}.
   \item \textbf{RN-02} La primera fila se encadena con un hash de 64 ceros.
-  \item \textbf{RN-03} La verificación no corrige ni borra nada.
+  \item \textbf{RN-03} La verificación no corrige ni borra nada. Después de una alteración, la cadena no se puede reiniciar: cada verificación reporta la misma primera ruptura.
+  \item \textbf{RN-04} La cadena se revisa con las escrituras de la bitácora detenidas, para que una escritura al mismo tiempo no cause una falsa alarma.
 \end{itemize}}\\
 \end{fichacaso}
 
 \begin{figure}[H]
-    La Figura~\ref{fig:sd6} muestra CU-09 con sus flujos alternos. El Core recorre la bitácora fila por fila (\texttt{loop}); el \texttt{break} lo saca del ciclo en la primera fila rota (FA-02), y solo si la cadena está completa compara el último hash con el ancla (FA-03). Después revisa cada orden y anota las que no pasan (FA-04). Al final registra el resultado como \texttt{BITACORA\_VERIFICADA}: el Core informa, pero no corrige nada.\par\medskip
+    La Figura~\ref{fig:sd6} muestra CU-09 con sus flujos alternos. El Core recorre la bitácora fila por fila (\texttt{loop}); el \texttt{break} lo saca del ciclo en la primera fila rota (FA-02), y solo si la cadena no se rompió compara el último hash con el ancla (FA-03). Enseguida registra \texttt{BITACORA\_VERIFICADA} con el estado de la cadena (EX-01). Después revisa cada orden y su dictamen y registra \texttt{ORDEN\_ALTERADA} por cada una que no pasa (FA-04). El Core informa, pero no corrige nada.\par\medskip
     \centering
     \includegraphics[width=\textwidth,height=0.82\textheight,keepaspectratio]{ea/sd-6.png}
     \caption{SD-6: verificar la integridad de la bitácora y de las órdenes (CU-09).}
