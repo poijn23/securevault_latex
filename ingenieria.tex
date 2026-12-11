@@ -1,0 +1,658 @@
+\documentclass[12pt]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[spanish,mexico]{babel}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{csquotes}
+\usepackage{float}
+\usepackage{enumitem}
+\usepackage{needspace}
+\usepackage[table]{xcolor}
+\usepackage{array}
+\usepackage{longtable}
+\usepackage{graphicx}
+\usepackage[backend=biber, style=apa]{biblatex}
+\addbibresource{referencias.bib}
+\usepackage[hidelinks]{hyperref}
+
+\definecolor{azulmarino}{HTML}{1F3864}
+\definecolor{celdacampo}{HTML}{EBF0F7}
+\renewcommand{\arraystretch}{1.15}
+% Sin espacio entre las reglas de booktabs y las filas, para que el encabezado
+% azul y los fondos de color toquen las líneas.
+\setlength{\aboverulesep}{0pt}
+\setlength{\belowrulesep}{0pt}
+\newcommand{\enc}[1]{\textcolor{white}{\bfseries #1}}
+
+\newlength{\anchocampo}
+\setlength{\anchocampo}{3cm}
+\newlength{\anchocontenido}
+\setlength{\anchocontenido}{\dimexpr\textwidth-\anchocampo-4\tabcolsep\relax}
+% El fondo de la columna de campo se pinta después del separador de arriba y,
+% según el zoom del visor, lo tapa. \lineacampo vuelve a trazar ese separador
+% encima del fondo, en el mismo lugar que \hline.
+\makeatletter
+\newcommand{\lineacampo}{\leavevmode\rlap{\hspace*{-\tabcolsep}\smash{\rule[\ht\@arstrutbox]{\dimexpr\anchocampo+2\tabcolsep\relax}{\arrayrulewidth}}}}
+\makeatother
+\newcolumntype{F}{>{\columncolor{celdacampo}\bfseries\raggedright\arraybackslash\lineacampo}p{\anchocampo}}
+\newcolumntype{G}{>{\raggedright\arraybackslash}p{\anchocontenido}}
+\newcommand{\celda}[1]{\begin{minipage}[t]{\linewidth}\raggedright\strut\par\vspace{-\baselineskip}#1\par\vspace{3pt}\end{minipage}}
+
+\newcommand{\casodeuso}[2]{%
+    \clearpage
+    \refstepcounter{subsection}\label{#2}%
+    \addcontentsline{toc}{subsection}{\protect\numberline{\thesubsection}#1}%
+    {\Large\bfseries\color{azulmarino} #1\par}
+    \smallskip
+    {\small\itshape SecureVault, autorización de órdenes financieras\par}
+    \medskip
+}
+\newcommand{\fichaseguridad}[3]{%
+    \clearpage
+    \refstepcounter{subsection}\label{#2}%
+    \addcontentsline{toc}{subsection}{\protect\numberline{\thesubsection}#1}%
+    {\Large\bfseries\color{azulmarino} #1\par}
+    \smallskip
+    {\small\itshape SecureVault, #3\par}
+    \medskip
+}
+\newcommand{\vulnerabilidad}[2]{\fichaseguridad{#1}{#2}{matriz de vulnerabilidades y riesgos}}
+\newcommand{\prueba}[2]{\fichaseguridad{#1}{#2}{protocolo de pruebas}}
+\newcommand{\pendiente}[1]{\textcolor{red}{\bfseries Pendiente: #1}}
+\newcommand{\captura}[3]{%
+    \begin{figure}[H]
+        \centering
+        \IfFileExists{capturas/#1}%
+            {\includegraphics[width=\textwidth,height=0.38\textheight,keepaspectratio]{capturas/#1}}%
+            {\fcolorbox{red}{white}{\parbox[c][3cm][c]{0.9\textwidth}{\centering\pendiente{captura \texttt{capturas/#1}}}}}
+        \caption{#2}
+        \label{#3}
+    \end{figure}
+}
+\newenvironment{fichacaso}{%
+    \begingroup\footnotesize
+    \setlength{\anchocontenido}{\dimexpr\textwidth-\anchocampo-4\tabcolsep\relax}%
+    \setlist[enumerate]{nosep, leftmargin=1.7em, topsep=0pt, partopsep=0pt}%
+    \setlist[itemize]{nosep, leftmargin=1.7em, topsep=0pt, partopsep=0pt}%
+    \begin{longtable}{FG}
+    \toprule
+    \rowcolor{azulmarino}\enc{Campo} & \enc{Contenido}\\
+    \midrule
+    \endfirsthead
+    \toprule
+    \rowcolor{azulmarino}\enc{Campo} & \enc{Contenido (continuación)}\\
+    \midrule
+    \endhead
+}{%
+    \bottomrule
+    \end{longtable}
+    \addtocounter{table}{-1}%
+    \endgroup
+}
+
+\setlist[enumerate]{itemsep=1pt, topsep=3pt}
+\setlist[itemize]{itemsep=1pt, topsep=3pt}
+
+\begin{document}
+
+\begin{titlepage}
+    \centering
+    \vspace*{1.5cm}
+    {\large Universidad Veracruzana\par}
+    {\large Facultad de Estadística e Informática\par}
+    \vspace{0.6cm}
+    {\large Aspectos de Seguridad para el Desarrollo de Software\par}
+    \vspace{3.5cm}
+    {\scshape\large Proyecto final\par}
+    \vspace{0.8cm}
+    \rule{\linewidth}{0.4pt}\par
+    \vspace{0.6cm}
+    {\Huge\bfseries SecureVault\par}
+    \vspace{0.6cm}
+    {\large Documentación de ingeniería y de seguridad\par}
+    \vspace{0.6cm}
+    \rule{\linewidth}{0.4pt}\par
+    \vspace{0.8cm}
+    {\large Equipo 1\par}
+    \vfill
+    {\large \today\par}
+\end{titlepage}
+
+\tableofcontents
+\newpage
+
+\section{Introducción}
+\label{sec:introduccion}
+
+SecureVault emite, valida y autoriza órdenes de transferencia. El operador registra una orden y la firma con su llave privada; el autorizador la revisa y la aprueba o rechaza con un segundo factor y su propia firma; el auditor consulta la bitácora y verifica que ni la bitácora ni las órdenes guardadas se hayan alterado. Ningún componente confía en otro sin una verificación criptográfica en cada mensaje \parencite{gomez2026proyecto}.
+
+El documento tiene dos partes. La primera, de ingeniería, describe el sistema desde el punto de vista de sus usuarios (casos de uso, secciones~\ref{sec:actores} a~\ref{sec:descripcion}) y la interacción entre sus componentes (diagramas de secuencia, debajo de la descripción de cada caso), con la notación de UML \parencite{omg2017uml}; los diagramas están hechos en Enterprise Architect. La segunda, de seguridad, analiza seis debilidades propias de Java, los \textit{sockets} y MySQL, y cómo las controla SecureVault (sección~\ref{sec:matriz}). Los nombres de acciones, campos y códigos de error son los del protocolo del Core, para que cada caso se pueda comprobar contra el código. Los identificadores \texttt{E-NN} remiten a los requisitos del proyecto.
+
+\subsection{Arquitectura}
+\label{sec:arquitectura}
+
+El sistema tiene cuatro capas aisladas que solo se comunican por \textit{sockets} TCP y JDBC (Figura~\ref{fig:arquitectura}). El cliente solo conoce la dirección del proxy: nunca se conecta al Core ni a MySQL (E-08, E-09). La Tabla~\ref{tab:canales} resume cómo se protege cada tramo.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.85\textwidth]{ea/arquitectura.png}
+    \caption{Capas de SecureVault y protección de cada canal.}
+    \label{fig:arquitectura}
+\end{figure}
+
+\begin{table}[H]
+    \centering
+    \small
+    \caption{Protección de cada canal.}
+    \label{tab:canales}
+    \begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{2.6cm} >{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}p{2cm}}
+        \toprule
+        \rowcolor{azulmarino}\enc{Tramo} & \enc{Protección} & \enc{Requisitos} \\
+        \midrule
+        Cliente $\rightarrow$ Proxy & Cada petición lleva una llave AES-256 nueva, envuelta con RSA-OAEP con la llave pública del proxy; el contenido va en AES-GCM con un vector de inicialización (IV) aleatorio, una marca de tiempo y un \textit{nonce}. El token de sesión viaja dentro del contenido cifrado. La respuesta vuelve cifrada con la misma llave y otro IV \parencite{moriarty2016pkcs1, dworkin2007gcm}. & E-10 \\ \hline
+        Proxy $\rightarrow$ Core & TLS 1.2 o 1.3 \parencite{rescorla2018tls}. Cada petición va en un sobre con el \textit{Access Key ID}, una marca de tiempo, un \textit{nonce} y un HMAC-SHA256 calculado con una llave compartida (PSK) que se lee de una variable de entorno \parencite{krawczyk1997hmac}. & E-11, E-19, E-20 \\ \hline
+        Core $\rightarrow$ MySQL & JDBC con TLS hacia \texttt{127.0.0.1}, solo \texttt{PreparedStatement} y la cuenta \texttt{securevault\_app}, sin \texttt{DELETE} en ninguna tabla ni \texttt{UPDATE} en la bitácora. & E-12, E-28, E-29 \\
+        \bottomrule
+    \end{tabularx}
+\end{table}
+
+El proxy limita las peticiones y conexiones por IP y el tamaño de cada línea (E-17, E-18), y rechaza los mensajes fuera de su ventana de tiempo o con un \textit{nonce} repetido. El Core vuelve a revisar el HMAC, la marca de tiempo y el \textit{nonce} del sobre, el token y el rol del usuario, y valida cada campo con primitivas de dominio inmutables (E-20 a E-23). Guarda cifrados con AES-256-GCM el monto, el beneficiario, la descripción y los documentos de cada orden, y anota cada acción en una bitácora encadenada con HMAC-SHA256 (E-25, E-26).
+
+\clearpage
+\part{Documentación de ingeniería}
+
+\section{Actores}
+\label{sec:actores}
+
+Los actores son los de la Tabla~\ref{tab:actores}. Los tres que usan el cliente tienen en la base el rol \texttt{OPERADOR}, \texttt{AUTORIZADOR} o \texttt{AUDITOR}; en el diagrama de casos de uso, \textit{Usuario} los agrupa en los casos que comparten. El administrador del servidor no usa el cliente.
+
+\begin{table}[H]
+    \centering
+    \small
+    \caption{Actores del sistema.}
+    \label{tab:actores}
+    \begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{4.2cm} >{\raggedright\arraybackslash}X}
+        \toprule
+        \rowcolor{azulmarino}\enc{Actor} & \enc{Responsabilidad} \\
+        \midrule
+        Operador & Registra órdenes y las firma con su llave privada (E-04). \\ \hline
+        Autorizador & Revisa las órdenes pendientes y las aprueba o rechaza con MFA y su firma digital. No puede aprobar una orden propia (E-05, E-06). \\ \hline
+        Auditor & Consulta la bitácora y verifica su integridad y la de las órdenes (E-07). \\ \hline
+        Administrador del servidor & Carga la base, los secretos TOTP y las llaves públicas de los usuarios. \\
+        \bottomrule
+    \end{tabularx}
+\end{table}
+
+\section{Diagrama de casos de uso}
+\label{sec:diagramaCasos}
+
+La Figura~\ref{fig:casosUso} muestra los casos de uso (E-30). Todos, salvo CU-03, corresponden a una acción del protocolo del Core (Tabla~\ref{tab:casos}). CU-03 se hace fuera de línea con \texttt{keytool} y el programa \texttt{PublicKeyProvisioner}. Autorizar o rechazar una orden incluye revisarla, porque el Core vuelve a verificar su integridad antes de guardar la decisión.
+
+\begin{table}[H]
+    \centering
+    \small
+    \caption{Casos de uso y acción del Core.}
+    \label{tab:casos}
+    \begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{1.5cm} >{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}p{5cm}}
+        \toprule
+        \rowcolor{azulmarino}\enc{ID} & \enc{Caso de uso} & \enc{Acción} \\
+        \midrule
+        CU-01 & Iniciar sesión con MFA & \texttt{LOGIN} \\ \hline
+        CU-02 & Cerrar sesión & \texttt{LOGOUT} \\ \hline
+        CU-03 & Generar llave local & Fuera de línea \\ \hline
+        CU-04 & Registrar orden firmada & \texttt{CREATE\_ORDER} \\ \hline
+        CU-05 & Consultar órdenes pendientes & \texttt{LIST\_PENDING\_ORDERS} \\ \hline
+        CU-06 & Revisar orden y su firma & \texttt{GET\_ORDER} \\ \hline
+        CU-07 & Autorizar o rechazar orden & \texttt{DECIDE\_ORDER} \\ \hline
+        CU-08 & Consultar bitácora & \texttt{LIST\_AUDIT\_LOG} \\ \hline
+        CU-09 & Verificar integridad & \texttt{VERIFY\_INTEGRITY} \\
+        \bottomrule
+    \end{tabularx}
+\end{table}
+
+\begin{figure}[tbp]
+    \centering
+    \includegraphics[width=\textwidth,height=0.85\textheight,keepaspectratio]{ea/casos-de-uso.png}
+    \caption{Diagrama de casos de uso de SecureVault.}
+    \label{fig:casosUso}
+\end{figure}
+
+
+\clearpage
+\section{Descripción de los casos de uso}
+\label{sec:descripcion}
+
+\subsection{Convenciones}
+\label{sec:convenciones}
+
+Cada caso sigue la misma ficha: actores, prioridad, descripción, disparador, precondiciones (PRE), flujo normal, flujos alternos (FA), excepciones (EX), postcondiciones (POST) y reglas de negocio (RN). Los identificadores son propios de cada caso. La prioridad sigue el método MoSCoW: todos los casos son \textit{Must} porque los pide el proyecto, y entre paréntesis van los requisitos que cubren. CU-01, CU-04, CU-06, CU-07 y CU-09 llevan debajo de su ficha su diagrama de secuencia (E-32), con el flujo normal, los flujos alternos y las excepciones. En los diagramas, las flechas sólidas son mensajes y las punteadas, respuestas. Los recuadros son fragmentos combinados \parencite{omg2017uml}: \texttt{alt} elige una sola de sus opciones, \texttt{opt} ocurre solo si se cumple su condición, \texttt{loop} se repite y \texttt{break} ocurre en lugar del resto del diagrama o del fragmento que lo contiene. La condición de cada opción va entre corchetes y nombra el FA o la EX de la ficha que representa.
+
+Cada caso con acción del Core se ejecuta con una petición del cliente que pasa por el proxy (SD-1, sección~\ref{sec:sd1}). La petición es una línea JSON con el campo \texttt{action} y sus datos; todas, salvo \texttt{LOGIN}, llevan el \texttt{token} de la sesión. La respuesta correcta trae \texttt{status} y los datos de la acción; un error trae solo una categoría y un folio de rastreo (\texttt{traceId}):
+
+\needspace{4\baselineskip}
+\begin{verbatim}
+{"action":"LOGOUT","token":"eyJhbGciOi..."}
+{"status":"OK","data":{...}}
+{"status":"ERROR","code":100,"traceId":"7F3A9C21"}
+\end{verbatim}
+
+La causa exacta de un error solo queda en el registro del Core y en la bitácora, junto al mismo folio, para no revelar a un atacante qué falló \parencite{owasp2026errores}. El cliente traduce la categoría (Tabla~\ref{tab:codigos}) a un mensaje y muestra el folio.
+
+\begin{table}[H]
+    \centering
+    \small
+    \caption{Categorías de error del Core.}
+    \label{tab:codigos}
+    \begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{1.6cm} >{\raggedright\arraybackslash}p{3cm} >{\raggedright\arraybackslash}X}
+        \toprule
+        \rowcolor{azulmarino}\enc{Código} & \enc{Categoría} & \enc{Cuándo} \\
+        \midrule
+        100 & Autenticación & Credenciales o código TOTP incorrectos; token inválido, vencido o revocado. \\ \hline
+        200 & Permiso & La acción no corresponde al rol del token. \\ \hline
+        300 & Entrada inválida & Un campo no cumple su regla; folio repetido o inexistente. \\ \hline
+        400 & Integridad & HMAC del proxy, firma de una orden u orden alterada. El Core cierra la conexión. \\ \hline
+        500 & Interno & Falla de la base, del cifrado o de la bitácora, o servidor saturado. \\
+        \bottomrule
+    \end{tabularx}
+\end{table}
+
+\clearpage
+\subsection{Petición a través del proxy}
+\label{sec:sd1}
+
+El cliente cifra cada petición con una llave nueva y el proxy la reenvía al Core en un sobre firmado (Figura~\ref{fig:sd1}). Si el cliente excede un límite o el proxy no puede abrir la trama, el proxy responde un error en claro, sin datos, y cierra la conexión (\texttt{break}). El primer \texttt{alt} separa los mensajes viejos o con un nonce repetido, que el proxy rechaza sin llegar al Core; el segundo separa lo que pasa en el Core: la respuesta de la acción, un error 400 con el que cierra la conexión si el sobre no es válido, o un error 500 que pone el proxy si el Core no responde. En los diagramas de cada caso, cada mensaje del cliente al proxy va cifrado como en SD-1 y el proxy lo reenvía al Core con su HMAC.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\textwidth,height=0.7\textheight,keepaspectratio]{ea/sd-1.png}
+    \caption{SD-1: petición a través del proxy.}
+    \label{fig:sd1}
+\end{figure}
+
+\newgeometry{margin=0.7in}
+\casodeuso{CU-01: Iniciar sesión con MFA}{sec:cu01}
+\begin{fichacaso}
+Actores & Operador, Autorizador o Auditor (principal); Proxy, Core y MySQL (de sistema)\\ \hline
+Prioridad & Must (E-13, E-14, E-15, E-21, E-26)\\ \hline
+Descripción & El usuario entra al sistema con su contraseña y un código TOTP, y recibe un token de sesión para usar las funciones de su rol.\\ \hline
+Disparador & El usuario abre el cliente sin una sesión abierta.\\ \hline
+Precondiciones & \celda{\begin{itemize}
+  \item \textbf{PRE-01} La cuenta del usuario existe y está activa.
+  \item \textbf{PRE-02} El administrador cargó el secreto TOTP del usuario y el usuario lo tiene en una aplicación autenticadora.
+  \item \textbf{PRE-03} Los relojes del servidor y del celular están sincronizados.
+\end{itemize}}\\ \hline
+Flujo normal & \celda{\begin{enumerate}
+  \item El sistema muestra la pantalla de inicio de sesión.
+  \item El usuario escribe su usuario y su contraseña y selecciona «Iniciar sesión».
+  \item El sistema muestra un teclado virtual con los dígitos en orden aleatorio.
+  \item El usuario escribe el código de 6 dígitos de su aplicación autenticadora y selecciona «Verificar código» (ver FA-03).
+  \item El cliente envía \texttt{LOGIN} con el usuario, la contraseña y el código, y borra la contraseña de la memoria (ver EX-02).
+  \item El Core verifica que la cuenta esté activa y sin bloqueo, la contraseña y el código TOTP (ver FA-01 y FA-02).
+  \item El Core reinicia los intentos fallidos, emite un token firmado que vence en 15 minutos y registra \texttt{INICIO\_SESION} en la bitácora (ver EX-01).
+  \item El sistema guarda el token en memoria y abre la pantalla del rol del usuario.
+  \item Fin del caso de uso.
+\end{enumerate}}\\ \hline
+Flujos alternos & \celda{\textbf{FA-01 Credenciales incorrectas.} Si el usuario no existe o está inactivo, o la contraseña o el código son incorrectos o el código ya se usó, el Core responde 100, cuenta el intento fallido y registra \texttt{INICIO\_SESION\_FALLIDO} con la razón. El sistema muestra un mensaje genérico. Continúa en el paso 2.\par
+\textbf{FA-02 Cuenta bloqueada.} Al quinto fallo, el Core bloquea la cuenta y registra \texttt{CUENTA\_BLOQUEADA}. Mientras dure el bloqueo, responde 100 aun con credenciales correctas. Continúa en el paso 2 cuando termine el bloqueo.\par
+\textbf{FA-03 Cancelar.} El usuario selecciona «Cancelar»: el sistema borra el código y regresa al paso 1.}\\ \hline
+Excepciones & \celda{\textbf{EX-01 Fallo del servidor.} Si falla la base o la bitácora, o el servidor está saturado calculando contraseñas, el Core responde 500 sin contar el intento. El sistema muestra el folio del error.\par
+\textbf{EX-02 Sin respuesta o sin conexión.} El cliente no reenvía la petición y avisa que no se pudo enviar. Un error en claro del proxy se trata igual.}\\ \hline
+Postcondiciones & \celda{\begin{itemize}
+  \item \textbf{POST-01} El cliente tiene un token con el usuario y su rol, válido por 15 minutos.
+  \item \textbf{POST-02} La bitácora tiene una fila por el intento.
+  \item \textbf{POST-03} Si el inicio de sesión falla, el cliente no tiene token.
+\end{itemize}}\\ \hline
+Reglas de negocio & \celda{\begin{itemize}
+  \item \textbf{RN-01} La respuesta es la misma para cualquier causa de fallo, para no revelar qué usuarios existen \parencite{owasp2026autenticacion}.
+  \item \textbf{RN-02} La contraseña se verifica con PBKDF2-HMAC-SHA256 de 600\,000 iteraciones, aunque el usuario no exista.
+  \item \textbf{RN-03} El código TOTP usa pasos de 30 segundos, acepta un paso antes o después y no se puede usar dos veces \parencite{mraihi2011totp}. Una contraseña incorrecta no gasta el código.
+  \item \textbf{RN-04} Después de 5 fallos, la cuenta se bloquea 1, 2, 4 y 8 minutos, y después 15 minutos por fallo.
+  \item \textbf{RN-05} El token lleva el usuario, el rol, un identificador único (\texttt{jti}) y su vencimiento, firmados con HMAC-SHA256 \parencite{jones2015jwt}.
+\end{itemize}}\\
+\end{fichacaso}
+
+\begin{figure}[H]
+    La Figura~\ref{fig:sd2} muestra CU-01 con sus flujos alternos. El cliente junta la contraseña y el código TOTP en una sola petición \texttt{LOGIN}, así que el Core verifica los dos factores en el mismo paso. El \texttt{alt} del Core separa el inicio correcto, las credenciales incorrectas o la cuenta bloqueada (FA-01 y FA-02) y el fallo del servidor (EX-01). Si las credenciales son correctas, el \texttt{UPDATE} guarda el paso TOTP usado, para que el código no sirva dos veces; si no, el intento solo se cuenta cuando la cuenta está activa y sin bloqueo (\texttt{opt}). El último \texttt{alt} decide qué ve el usuario.\par\medskip
+    \centering
+    \includegraphics[width=\textwidth,height=0.82\textheight,keepaspectratio]{ea/sd-2.png}
+    \caption{SD-2: iniciar sesión con contraseña y código TOTP (CU-01).}
+    \label{fig:sd2}
+\end{figure}
+
+\casodeuso{CU-02: Cerrar sesión}{sec:cu02}
+\begin{fichacaso}
+Actores & Operador, Autorizador o Auditor (principal); Proxy, Core y MySQL (de sistema)\\ \hline
+Prioridad & Must (E-21, E-26)\\ \hline
+Descripción & El usuario cierra su sesión y el Core invalida su token antes de que venza.\\ \hline
+Disparador & El usuario selecciona «Cerrar sesión».\\ \hline
+Precondiciones & \celda{\begin{itemize}
+  \item \textbf{PRE-01} El usuario tiene una sesión abierta (CU-01).
+\end{itemize}}\\ \hline
+Flujo normal & \celda{\begin{enumerate}
+  \item El usuario selecciona «Cerrar sesión».
+  \item El cliente envía \texttt{LOGOUT} con el token (ver EX-02).
+  \item El Core verifica el token (ver FA-01).
+  \item El Core guarda el identificador del token (\texttt{jti}) en la lista de tokens revocados y registra \texttt{CIERRE\_SESION} (ver EX-01).
+  \item El sistema descarta el token y muestra la pantalla de inicio de sesión.
+  \item Fin del caso de uso.
+\end{enumerate}}\\ \hline
+Flujos alternos & \celda{\textbf{FA-01 Token no válido.} Si el token venció o ya estaba revocado, el Core responde 100 y registra \texttt{SESION\_RECHAZADA}. Continúa en el paso 5.}\\ \hline
+Excepciones & \celda{\textbf{EX-01 Fallo del servidor.} Si falla la base o la bitácora, el Core responde 500. Continúa en el paso 5.\par
+\textbf{EX-02 Sin respuesta o sin conexión.} El sistema avisa que no se pudo confirmar el cierre. Continúa en el paso 5; el token vence solo a los 15 minutos.}\\ \hline
+Postcondiciones & \celda{\begin{itemize}
+  \item \textbf{POST-01} El token queda revocado y el Core lo rechaza aunque no haya vencido.
+  \item \textbf{POST-02} El cliente ya no guarda el token.
+\end{itemize}}\\ \hline
+Reglas de negocio & \celda{\begin{itemize}
+  \item \textbf{RN-01} Un token revocado no se vuelve a aceptar.
+  \item \textbf{RN-02} Todo token vence a los 15 minutos, aunque no se cierre la sesión.
+\end{itemize}}\\
+\end{fichacaso}
+
+\casodeuso{CU-03: Generar llave local}{sec:cu03}
+\begin{fichacaso}
+Actores & Operador o Autorizador (principal); Administrador del servidor (secundario); MySQL (de sistema)\\ \hline
+Prioridad & Must (E-13, E-24)\\ \hline
+Descripción & El usuario genera su par de llaves RSA en su computadora y el administrador carga la llave pública en la base, para que el Core verifique sus firmas.\\ \hline
+Disparador & Un operador o autorizador nuevo necesita firmar órdenes o dictámenes.\\ \hline
+Precondiciones & \celda{\begin{itemize}
+  \item \textbf{PRE-01} La cuenta del usuario existe y no tiene llave pública.
+  \item \textbf{PRE-02} La computadora del usuario tiene JDK 8 con \texttt{keytool}.
+\end{itemize}}\\ \hline
+Flujo normal & \celda{\begin{enumerate}
+  \item El usuario genera con \texttt{keytool} un par de llaves RSA de 3072 bits en un almacén PKCS12 \texttt{<usuario>.p12}, protegido con su contraseña y con \texttt{CN=<usuario>}.
+  \item El usuario deja el almacén en la carpeta \texttt{.securevault} de su directorio personal, donde lo busca el cliente.
+  \item El usuario exporta el certificado \texttt{<usuario>.cer}, que solo tiene la llave pública, y lo entrega al administrador.
+  \item El administrador corre \texttt{PublicKeyProvisioner} con los certificados (ver FA-01 y EX-01).
+  \item El programa revisa cada certificado y genera el archivo \texttt{llaves-usuarios.sql}.
+  \item El administrador carga el archivo en MySQL como \texttt{root} (ver FA-02).
+  \item La carga muestra \texttt{llave\_cargada = 1} por cada usuario.
+  \item Fin del caso de uso.
+\end{enumerate}}\\ \hline
+Flujos alternos & \celda{\textbf{FA-01 Certificado rechazado.} Si un certificado está vencido, no está firmado por su propia llave, su \texttt{CN} no coincide con el nombre del archivo o la llave no es RSA de 2048 a 4096 bits con exponente impar de al menos 65\,537, el programa no escribe nada. Continúa en el paso 1.\par
+\textbf{FA-02 El usuario ya tiene llave.} La carga muestra \texttt{llave\_cargada = 0} y no reemplaza la llave. Para cambiarla se recarga la base.}\\ \hline
+Excepciones & \celda{\textbf{EX-01 El archivo ya existe.} El programa no sobrescribe \texttt{llaves-usuarios.sql}. El administrador lo borra y regresa al paso 4.}\\ \hline
+Postcondiciones & \celda{\begin{itemize}
+  \item \textbf{POST-01} La base tiene la llave pública del usuario.
+  \item \textbf{POST-02} La llave privada solo existe en el almacén de la computadora del usuario.
+\end{itemize}}\\ \hline
+Reglas de negocio & \celda{\begin{itemize}
+  \item \textbf{RN-01} El almacén \texttt{.p12} nunca sale de la computadora del usuario.
+  \item \textbf{RN-02} La cuenta de la aplicación no puede cambiar una llave pública: solo \texttt{root} la carga.
+  \item \textbf{RN-03} Una llave cargada no se reemplaza, porque las órdenes firmadas con la anterior dejarían de verificarse.
+\end{itemize}}\\
+\end{fichacaso}
+
+\casodeuso{CU-04: Registrar orden firmada}{sec:cu04}
+\begin{fichacaso}
+Actores & Operador (principal); Proxy, Core y MySQL (de sistema)\\ \hline
+Prioridad & Must (E-04, E-23, E-24, E-25, E-26)\\ \hline
+Descripción & El operador captura una orden con sus documentos de respaldo y la firma con su llave privada; el Core la verifica y la guarda cifrada como pendiente.\\ \hline
+Disparador & El operador selecciona «Nueva orden».\\ \hline
+Precondiciones & \celda{\begin{itemize}
+  \item \textbf{PRE-01} El operador tiene una sesión abierta (CU-01).
+  \item \textbf{PRE-02} Su llave pública está en la base y su llave privada en su almacén local (CU-03).
+\end{itemize}}\\ \hline
+Flujo normal & \celda{\begin{enumerate}
+  \item El sistema muestra el formulario de orden.
+  \item El operador captura el monto, el beneficiario, la descripción y de 1 a 3 documentos de respaldo.
+  \item El sistema valida los campos con las mismas reglas del Core y muestra la huella SHA-256 de cada documento (ver FA-01).
+  \item El operador selecciona «Firmar y enviar orden» y escribe la contraseña de su almacén de llaves (ver FA-02).
+  \item El sistema genera el folio y firma la orden con SHA256withRSA y su llave privada.
+  \item El cliente envía \texttt{CREATE\_ORDER} con los datos, los documentos y la firma (ver EX-02).
+  \item El Core verifica el token y el rol (ver FA-03) y valida cada campo (ver FA-04).
+  \item El Core verifica la firma con la llave pública del operador (ver FA-05).
+  \item En una sola transacción, el Core cifra los campos y los documentos, guarda la orden como \texttt{PENDIENTE} con la fecha de su reloj y registra \texttt{ORDEN\_CREADA} (ver EX-01).
+  \item El sistema muestra el folio de la orden creada.
+  \item Fin del caso de uso.
+\end{enumerate}}\\ \hline
+Flujos alternos & \celda{\textbf{FA-01 Campo no válido.} El sistema marca el campo y no envía la orden. Continúa en el paso 2.\par
+\textbf{FA-02 Llave no disponible.} Si el almacén no existe o la contraseña es incorrecta, el sistema no firma la orden. Continúa en el paso 4.\par
+\textbf{FA-03 Sesión o rol no válidos.} Si el token venció o fue revocado, el Core responde 100 y registra \texttt{SESION\_RECHAZADA}, y el sistema pide iniciar sesión (CU-01). Si el rol no es \texttt{OPERADOR}, responde 200 y registra \texttt{PERMISO\_DENEGADO}.\par
+\textbf{FA-04 Orden no válida.} Si un campo no cumple su regla o el folio ya existe, el Core responde 300. Continúa en el paso 2.\par
+\textbf{FA-05 Firma no válida.} El Core responde 400, registra \texttt{ORDEN\_RECHAZADA}, cierra la conexión y no guarda nada.}\\ \hline
+Excepciones & \celda{\textbf{EX-01 Fallo del servidor.} Si el operador no tiene llave pública o falla la base o la bitácora, el Core responde 500 y revierte la transacción: la orden no queda guardada.\par
+\textbf{EX-02 Sin respuesta o sin conexión.} El cliente no reenvía la orden y avisa que no se pudo enviar. Un error en claro del proxy se trata igual.}\\ \hline
+Postcondiciones & \celda{\begin{itemize}
+  \item \textbf{POST-01} La orden queda \texttt{PENDIENTE}, con el monto, el beneficiario, la descripción y los documentos cifrados con AES-256-GCM, y con la firma del operador.
+  \item \textbf{POST-02} La bitácora tiene \texttt{ORDEN\_CREADA}.
+  \item \textbf{POST-03} Si la orden se rechaza o falla, no se guarda nada.
+\end{itemize}}\\ \hline
+Reglas de negocio & \celda{\begin{itemize}
+  \item \textbf{RN-01} El operador firma en UTF-8 el texto\\ \texttt{folio|monto|beneficiario|descripcion|hash1[|hash2|hash3]}\\ con el monto a 2 decimales, un SHA-256 por documento y el beneficiario y la descripción normalizados a NFC, con \texttt{\textbackslash r\textbackslash n} cambiado por \texttt{\textbackslash n} \parencite{moriarty2016pkcs1}.
+  \item \textbf{RN-02} El monto tiene hasta 8 enteros y 2 decimales y es mayor que cero.
+  \item \textbf{RN-03} Una orden lleva de 1 a 3 documentos PDF, PNG o JPEG, 2~MiB entre todos.
+  \item \textbf{RN-04} Ningún campo admite el carácter \texttt{|}.
+  \item \textbf{RN-05} El folio es un UUID en minúsculas y solo se acepta una vez.
+  \item \textbf{RN-06} La fecha la pone el Core. Ni la fecha ni los nombres de los documentos van firmados.
+\end{itemize}}\\
+\end{fichacaso}
+
+\begin{figure}[H]
+    La Figura~\ref{fig:sd3} muestra CU-04 con sus flujos alternos. El cliente calcula el SHA-256 de cada documento (\texttt{loop}) y no envía nada si un campo no es válido o la llave no está disponible (FA-01 y FA-02). La orden se firma en el cliente: el Core no ve la llave privada, solo verifica la firma con la llave pública guardada en la base. Si la firma es válida, cifra los campos y los documentos con AES-GCM y guarda la orden y su registro \texttt{ORDEN\_CREADA} en una sola transacción; si no, registra \texttt{ORDEN\_RECHAZADA} y cierra la conexión (FA-05).\par\medskip
+    \centering
+    \includegraphics[width=\textwidth,height=0.82\textheight,keepaspectratio]{ea/sd-3.png}
+    \caption{SD-3: registrar una orden firmada (CU-04).}
+    \label{fig:sd3}
+\end{figure}
+
+\casodeuso{CU-05: Consultar órdenes pendientes}{sec:cu05}
+\begin{fichacaso}
+Actores & Autorizador (principal); Proxy, Core y MySQL (de sistema)\\ \hline
+Prioridad & Must (E-06, E-22)\\ \hline
+Descripción & El autorizador ve las órdenes que esperan una decisión, con su folio, solicitante, monto y fecha.\\ \hline
+Disparador & El autorizador abre su pantalla o selecciona «Actualizar».\\ \hline
+Precondiciones & \celda{\begin{itemize}
+  \item \textbf{PRE-01} El autorizador tiene una sesión abierta (CU-01).
+\end{itemize}}\\ \hline
+Flujo normal & \celda{\begin{enumerate}
+  \item El autorizador abre su pantalla de órdenes pendientes.
+  \item El cliente envía \texttt{LIST\_PENDING\_ORDERS} (ver EX-02).
+  \item El Core verifica el token y el rol (ver FA-01).
+  \item El Core toma las 100 órdenes pendientes más antiguas y descifra el monto de cada una (ver FA-02 y EX-01).
+  \item El Core responde el folio, el solicitante, el monto y la fecha de cada orden, y cuántas omitió.
+  \item El sistema muestra la lista, de la orden más antigua a la más nueva.
+  \item Fin del caso de uso.
+\end{enumerate}}\\ \hline
+Flujos alternos & \celda{\textbf{FA-01 Sesión o rol no válidos.} Si el token venció o fue revocado, el Core responde 100 y registra \texttt{SESION\_RECHAZADA}, y el sistema pide iniciar sesión (CU-01). Si el rol no es \texttt{AUTORIZADOR}, responde 200 y registra \texttt{PERMISO\_DENEGADO}.\par
+\textbf{FA-02 Orden alterada.} Si el resumen de una orden no pasa la revisión (folio o solicitante inválido, o monto que no se descifra o no está normalizado), el Core la omite, registra \texttt{ORDEN\_ALTERADA} con el folio y la causa, y lista las demás.}\\ \hline
+Excepciones & \celda{\textbf{EX-01 Fallo del servidor.} Si falla la base, el descifrado o la bitácora, el Core responde 500.\par
+\textbf{EX-02 Sin respuesta o sin conexión.} El cliente no reenvía la petición y avisa que no se pudo enviar.}\\ \hline
+Postcondiciones & \celda{\begin{itemize}
+  \item \textbf{POST-01} Ninguna orden cambia.
+  \item \textbf{POST-02} Cada orden omitida queda registrada en la bitácora.
+\end{itemize}}\\ \hline
+Reglas de negocio & \celda{\begin{itemize}
+  \item \textbf{RN-01} Solo el rol \texttt{AUTORIZADOR} consulta las órdenes pendientes.
+  \item \textbf{RN-02} La lista no verifica firmas; la firma se verifica al revisar la orden (CU-06).
+  \item \textbf{RN-03} Las órdenes omitidas cuentan dentro de las 100.
+\end{itemize}}\\
+\end{fichacaso}
+
+\casodeuso{CU-06: Revisar orden y su firma}{sec:cu06}
+\begin{fichacaso}
+Actores & Autorizador (principal); Proxy, Core y MySQL (de sistema)\\ \hline
+Prioridad & Must (E-06, E-24)\\ \hline
+Descripción & El autorizador ve una orden completa con sus documentos y comprueba que nadie la alteró desde que el operador la firmó.\\ \hline
+Disparador & El autorizador selecciona una orden de la lista de pendientes.\\ \hline
+Precondiciones & \celda{\begin{itemize}
+  \item \textbf{PRE-01} El autorizador tiene una sesión abierta (CU-01).
+  \item \textbf{PRE-02} El autorizador conoce el folio de la orden (CU-05).
+\end{itemize}}\\ \hline
+Flujo normal & \celda{\begin{enumerate}
+  \item El autorizador selecciona una orden.
+  \item El cliente envía \texttt{GET\_ORDER} con el folio (ver EX-02).
+  \item El Core verifica el token y el rol (ver FA-01) y el folio (ver FA-02).
+  \item El Core descifra cada campo y cada documento, recalcula el SHA-256 de cada documento y verifica la firma del operador con su llave pública (ver FA-03 y EX-01).
+  \item El Core responde la orden, su estado, los documentos con su nombre, hash y contenido, la firma del operador y su llave pública.
+  \item El sistema verifica otra vez la firma con esa llave pública (ver FA-04).
+  \item El sistema muestra la orden, sus documentos y el resultado de la verificación.
+  \item Fin del caso de uso.
+\end{enumerate}}\\ \hline
+Flujos alternos & \celda{\textbf{FA-01 Sesión o rol no válidos.} Si el token venció o fue revocado, el Core responde 100 y registra \texttt{SESION\_RECHAZADA}, y el sistema pide iniciar sesión (CU-01). Si el rol no es \texttt{AUTORIZADOR}, responde 200 y registra \texttt{PERMISO\_DENEGADO}.\par
+\textbf{FA-02 Folio no válido.} Si el folio no es un UUID en minúsculas o no existe, el Core responde 300. Continúa en el paso 1.\par
+\textbf{FA-03 Orden alterada.} Si un campo no se descifra, un documento falta o no coincide con su hash, o la firma no se verifica, el Core responde 400, registra \texttt{ORDEN\_ALTERADA} y cierra la conexión. El sistema avisa que la orden fue alterada.\par
+\textbf{FA-04 Firma no válida en el cliente.} El sistema avisa que la firma no se verifica y no permite decidir sobre la orden.}\\ \hline
+Excepciones & \celda{\textbf{EX-01 Fallo del servidor.} Si falla la base o el descifrado, el Core responde 500.\par
+\textbf{EX-02 Sin respuesta o sin conexión.} El cliente no reenvía la petición y avisa que no se pudo enviar.}\\ \hline
+Postcondiciones & \celda{\begin{itemize}
+  \item \textbf{POST-01} Ninguna orden cambia.
+  \item \textbf{POST-02} Si la orden está alterada, la bitácora tiene \texttt{ORDEN\_ALTERADA}.
+\end{itemize}}\\ \hline
+Reglas de negocio & \celda{\begin{itemize}
+  \item \textbf{RN-01} El autorizador se guía por el contenido y el hash de cada documento, no por su nombre ni por la fecha, que no van firmados.
+  \item \textbf{RN-02} El Core devuelve la orden en cualquier estado, no solo pendiente.
+  \item \textbf{RN-03} La llave pública que envía el Core sale de la base: protege el tramo del Core al cliente, no contra quien pueda cambiar la base.
+\end{itemize}}\\
+\end{fichacaso}
+
+\begin{figure}[H]
+    La Figura~\ref{fig:sd4} muestra CU-06 con sus flujos alternos. El Core descifra cada campo y cada documento y recalcula su SHA-256 (\texttt{loop}) antes de verificar la firma del operador. Si algo no coincide, responde 400, registra \texttt{ORDEN\_ALTERADA} y cierra la conexión (FA-03). El cliente vuelve a verificar la firma con la llave pública que recibe y, si no se verifica, avisa y no deja decidir sobre la orden (FA-04).\par\medskip
+    \centering
+    \includegraphics[width=\textwidth,height=0.82\textheight,keepaspectratio]{ea/sd-4.png}
+    \caption{SD-4: revisar una orden y su firma (CU-06).}
+    \label{fig:sd4}
+\end{figure}
+
+\casodeuso{CU-07: Autorizar o rechazar orden}{sec:cu07}
+\begin{fichacaso}
+Actores & Autorizador (principal); Proxy, Core y MySQL (de sistema)\\ \hline
+Prioridad & Must (E-05, E-06, E-24, E-26)\\ \hline
+Descripción & El autorizador aprueba o rechaza una orden pendiente con un código TOTP y su firma digital, para que no pueda negar su decisión.\\ \hline
+Disparador & El autorizador selecciona «Aprobar orden» o «Rechazar orden» en una orden que revisó.\\ \hline
+Precondiciones & \celda{\begin{itemize}
+  \item \textbf{PRE-01} El autorizador tiene una sesión abierta (CU-01).
+  \item \textbf{PRE-02} La orden está \texttt{PENDIENTE} y el autorizador la revisó (CU-06).
+  \item \textbf{PRE-03} El autorizador no es quien creó la orden.
+  \item \textbf{PRE-04} Su llave pública está en la base y su llave privada en su almacén local (CU-03).
+\end{itemize}}\\ \hline
+Flujo normal & \celda{\begin{enumerate}
+  \item El autorizador selecciona «Aprobar orden» o «Rechazar orden».
+  \item El sistema muestra el teclado virtual y el autorizador escribe un código TOTP nuevo.
+  \item El autorizador escribe la contraseña de su almacén de llaves (ver FA-01).
+  \item El sistema firma el dictamen con SHA256withRSA y la llave privada del autorizador.
+  \item El cliente envía \texttt{DECIDE\_ORDER} con el folio, la decisión, el código y la firma (ver EX-02).
+  \item El Core verifica el token y el rol (ver FA-02) y el código TOTP (ver FA-03).
+  \item El Core vuelve a revisar la integridad de la orden, como en CU-06 (ver FA-04), y verifica la firma del autorizador con su llave pública (ver FA-05).
+  \item En una sola transacción, el Core guarda la decisión, el autorizador, su firma y la fecha, y la registra en la bitácora, solo si la orden sigue \texttt{PENDIENTE} y el autorizador no es el solicitante (ver FA-06 y EX-01).
+  \item El sistema muestra el resultado y actualiza la lista de pendientes.
+  \item Fin del caso de uso.
+\end{enumerate}}\\ \hline
+Flujos alternos & \celda{\textbf{FA-01 Llave no disponible.} Si el almacén no existe o la contraseña es incorrecta, el sistema no firma el dictamen. Continúa en el paso 3.\par
+\textbf{FA-02 Sesión o rol no válidos.} Si el token venció o fue revocado, el Core responde 100 y registra \texttt{SESION\_RECHAZADA}, y el sistema pide iniciar sesión (CU-01). Si el rol no es \texttt{AUTORIZADOR}, responde 200 y registra \texttt{PERMISO\_DENEGADO}.\par
+\textbf{FA-03 Código no válido.} Si el código TOTP es incorrecto o ya se usó, el Core responde 100 y la orden no cambia. Continúa en el paso 2.\par
+\textbf{FA-04 Orden alterada.} El Core responde 400, registra \texttt{ORDEN\_ALTERADA} y cierra la conexión. La orden no cambia.\par
+\textbf{FA-05 Firma no válida.} El Core responde 400 y cierra la conexión. La orden no cambia.\par
+\textbf{FA-06 La decisión ya no procede.} Si otro autorizador ya decidió la orden o el autorizador es el solicitante, el Core no la actualiza.}\\ \hline
+Excepciones & \celda{\textbf{EX-01 Fallo del servidor.} Si falla la base o la bitácora, el Core responde 500 y revierte la transacción: la orden sigue \texttt{PENDIENTE}.\par
+\textbf{EX-02 Sin respuesta o sin conexión.} El cliente no reenvía la decisión y avisa que no se pudo enviar.}\\ \hline
+Postcondiciones & \celda{\begin{itemize}
+  \item \textbf{POST-01} La orden queda \texttt{APROBADA} o \texttt{RECHAZADA}, con el autorizador, su firma y la fecha de la decisión.
+  \item \textbf{POST-02} La bitácora registra la decisión.
+  \item \textbf{POST-03} Si la decisión se rechaza o falla, la orden sigue \texttt{PENDIENTE}.
+\end{itemize}}\\ \hline
+Reglas de negocio & \celda{\begin{itemize}
+  \item \textbf{RN-01} Quien crea una orden no puede aprobarla (E-05). La base lo respalda con la restricción \texttt{ck\_ordenes\_segregacion}.
+  \item \textbf{RN-02} Una orden decidida no se vuelve a decidir.
+  \item \textbf{RN-03} Cada decisión pide un código TOTP nuevo y la firma del autorizador (no repudio).
+  \item \textbf{RN-04} La fecha de la decisión la pone el Core.
+\end{itemize}}\\
+\end{fichacaso}
+
+\begin{figure}[H]
+    La Figura~\ref{fig:sd5} muestra CU-07 con sus flujos alternos. El Core no confía en la revisión de CU-06: antes de guardar la decisión vuelve a leer la orden, revisa su integridad y verifica el código TOTP y la firma del autorizador. El \texttt{UPDATE} solo cambia la orden si sigue \texttt{PENDIENTE} y el autorizador no es el solicitante; si no cambia, la decisión ya no procede (FA-06). Si falla la base o la bitácora, el Core revierte la transacción y la orden sigue pendiente (EX-01).\par\medskip
+    \centering
+    \includegraphics[width=\textwidth,height=0.82\textheight,keepaspectratio]{ea/sd-5.png}
+    \caption{SD-5: autorizar o rechazar una orden (CU-07).}
+    \label{fig:sd5}
+\end{figure}
+
+\casodeuso{CU-08: Consultar bitácora}{sec:cu08}
+\begin{fichacaso}
+Actores & Auditor (principal); Proxy, Core y MySQL (de sistema)\\ \hline
+Prioridad & Must (E-07, E-29)\\ \hline
+Descripción & El auditor consulta los eventos de seguridad más recientes, con los hashes que los encadenan.\\ \hline
+Disparador & El auditor abre su pantalla o selecciona «Actualizar».\\ \hline
+Precondiciones & \celda{\begin{itemize}
+  \item \textbf{PRE-01} El auditor tiene una sesión abierta (CU-01).
+\end{itemize}}\\ \hline
+Flujo normal & \celda{\begin{enumerate}
+  \item El auditor abre su pantalla de bitácora.
+  \item El cliente envía \texttt{LIST\_AUDIT\_LOG} (ver EX-02).
+  \item El Core verifica el token y el rol (ver FA-01).
+  \item El Core lee las últimas 200 filas de la bitácora (ver EX-01).
+  \item El Core responde, por fila, la fecha, el usuario, la IP de origen, la acción, el resultado, el detalle y los hashes anterior y actual.
+  \item El sistema muestra la tabla de la bitácora.
+  \item Fin del caso de uso.
+\end{enumerate}}\\ \hline
+Flujos alternos & \celda{\textbf{FA-01 Sesión o rol no válidos.} Si el token venció o fue revocado, el Core responde 100 y registra \texttt{SESION\_RECHAZADA}, y el sistema pide iniciar sesión (CU-01). Si el rol no es \texttt{AUDITOR}, responde 200 y registra \texttt{PERMISO\_DENEGADO}.}\\ \hline
+Excepciones & \celda{\textbf{EX-01 Fallo del servidor.} Si falla la base, el Core responde 500.\par
+\textbf{EX-02 Sin respuesta o sin conexión.} El cliente no reenvía la petición y avisa que no se pudo enviar.}\\ \hline
+Postcondiciones & \celda{\begin{itemize}
+  \item \textbf{POST-01} La bitácora no cambia.
+\end{itemize}}\\ \hline
+Reglas de negocio & \celda{\begin{itemize}
+  \item \textbf{RN-01} La cuenta de la aplicación solo tiene \texttt{SELECT} e \texttt{INSERT} sobre la bitácora: nadie la modifica desde el sistema (E-29).
+  \item \textbf{RN-02} Consultar no verifica la cadena; eso lo hace CU-09.
+\end{itemize}}\\
+\end{fichacaso}
+
+\casodeuso{CU-09: Verificar integridad}{sec:cu09}
+\begin{fichacaso}
+Actores & Auditor (principal); Proxy, Core y MySQL (de sistema)\\ \hline
+Prioridad & Must (E-07, E-36)\\ \hline
+Descripción & El auditor pide al Core verificar que nadie alteró la bitácora ni las órdenes guardadas directamente en MySQL.\\ \hline
+Disparador & El auditor selecciona «Verificar integridad».\\ \hline
+Precondiciones & \celda{\begin{itemize}
+  \item \textbf{PRE-01} El auditor tiene una sesión abierta (CU-01).
+\end{itemize}}\\ \hline
+Flujo normal & \celda{\begin{enumerate}
+  \item El auditor selecciona «Verificar integridad».
+  \item El cliente envía \texttt{VERIFY\_INTEGRITY} (ver EX-02).
+  \item El Core verifica el token y el rol (ver FA-01).
+  \item El Core recorre la bitácora desde la primera fila: en cada una recalcula el HMAC-SHA256 de sus datos junto con el hash de la fila anterior y lo compara con el hash guardado (ver FA-02).
+  \item El Core compara el último hash con el ancla, un archivo fuera de la base que guarda el hash más reciente (ver FA-03).
+  \item El Core revisa cada orden: que sus campos se descifren, que sus documentos estén completos y coincidan con su SHA-256, y que las firmas del solicitante y del autorizador se verifiquen (ver FA-04).
+  \item El Core registra \texttt{BITACORA\_VERIFICADA} con el resultado (ver EX-01).
+  \item El sistema muestra que la bitácora y las órdenes están íntegras.
+  \item Fin del caso de uso.
+\end{enumerate}}\\ \hline
+Flujos alternos & \celda{\textbf{FA-01 Sesión o rol no válidos.} Si el token venció o fue revocado, el Core responde 100 y registra \texttt{SESION\_RECHAZADA}, y el sistema pide iniciar sesión (CU-01). Si el rol no es \texttt{AUDITOR}, responde 200 y registra \texttt{PERMISO\_DENEGADO}.\par
+\textbf{FA-02 Cadena rota.} Si una fila se modificó, el Core informa la primera fila rota y el sistema muestra una alerta. Continúa en el paso 6.\par
+\textbf{FA-03 Bitácora incompleta.} Si faltan filas al final o el ancla no coincide, el Core lo informa y el sistema muestra una alerta. Continúa en el paso 6.\par
+\textbf{FA-04 Orden corrupta.} El Core informa cada orden que no pasa la revisión, con su motivo, y el sistema la marca.}\\ \hline
+Excepciones & \celda{\textbf{EX-01 Fallo del servidor.} Si falla la base o la bitácora, el Core responde 500.\par
+\textbf{EX-02 Sin respuesta o sin conexión.} El cliente no reenvía la petición y avisa que no se pudo enviar.}\\ \hline
+Postcondiciones & \celda{\begin{itemize}
+  \item \textbf{POST-01} Nada se corrige: el Core solo informa.
+  \item \textbf{POST-02} La bitácora tiene \texttt{BITACORA\_VERIFICADA} con el resultado.
+\end{itemize}}\\ \hline
+Reglas de negocio & \celda{\begin{itemize}
+  \item \textbf{RN-01} El hash de cada fila es un HMAC-SHA256 con una llave que solo tiene el Core: quien cambie una fila en MySQL no puede recalcularlo \parencite{krawczyk1997hmac}.
+  \item \textbf{RN-02} La primera fila se encadena con un hash de 64 ceros.
+  \item \textbf{RN-03} La verificación no corrige ni borra nada.
+\end{itemize}}\\
+\end{fichacaso}
+
+\begin{figure}[H]
+    La Figura~\ref{fig:sd6} muestra CU-09 con sus flujos alternos. El Core recorre la bitácora fila por fila (\texttt{loop}); el \texttt{break} lo saca del ciclo en la primera fila rota (FA-02), y solo si la cadena está completa compara el último hash con el ancla (FA-03). Después revisa cada orden y anota las que no pasan (FA-04). Al final registra el resultado como \texttt{BITACORA\_VERIFICADA}: el Core informa, pero no corrige nada.\par\medskip
+    \centering
+    \includegraphics[width=\textwidth,height=0.82\textheight,keepaspectratio]{ea/sd-6.png}
+    \caption{SD-6: verificar la integridad de la bitácora y de las órdenes (CU-09).}
+    \label{fig:sd6}
+\end{figure}
+
+\restoregeometry
+\part{Documentación de seguridad}
+
+\input{seguridad}
+
+\clearpage
+\printbibliography[title={Referencias}]
+
+\end{document}

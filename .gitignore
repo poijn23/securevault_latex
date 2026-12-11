@@ -1,0 +1,22 @@
+# Archivos que genera LaTeX al compilar
+*.aux
+*.bbl
+*.bcf
+*.blg
+*.fdb_latexmk
+*.fls
+*.log
+*.out
+*.run.xml
+*.synctex.gz
+*.toc
+*-SAVE-ERROR
+
+# Archivos temporales de Python y de Enterprise Architect
+__pycache__/
+*.qea-journal
+*.ldb
+
+# Llaves y anclas del sistema: nunca se suben
+*.p12
+*.anchor

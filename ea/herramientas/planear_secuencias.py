@@ -1,0 +1,463 @@
+import json
+import math
+import pathlib
+import sys
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+from medida_gdi import ancho_gdi
+
+MEDIDA_EA = 0.84
+MEDIDA_DIBUJO = 0.86
+ALTO_LINEA = 14
+BASE_EA = 35
+MINIMO = 30
+HOLGURA = 8
+ANCHO_VIDA = 100
+IZQUIERDA = 40
+CABECERA = 36
+GUARDA = 20
+MARGEN = 50
+ANIDADO = 12
+LAZO = 44
+OPERADORES = {"alt": 0, "opt": 1, "break": 2, "par": 3, "loop": 4}
+
+
+def medir(texto):
+    return MEDIDA_DIBUJO * ancho_gdi(texto)
+
+
+def medir_ea(texto):
+    return MEDIDA_EA * ancho_gdi(texto)
+
+
+def particiones(palabras, cuantas):
+    if cuantas == 1:
+        yield [" ".join(palabras)]
+        return
+    for corte in range(1, len(palabras) - cuantas + 2):
+        for resto in particiones(palabras[corte:], cuantas - 1):
+            yield [" ".join(palabras[:corte])] + resto
+
+
+def envolver(texto, disponible):
+    palabras = texto.split(" ")
+    cuantas = 1
+    while True:
+        if cuantas > len(palabras):
+            return palabras
+        mejor = min(particiones(palabras, cuantas), key=lambda ls: max(medir(l) for l in ls))
+        if max(medir(l) for l in mejor) <= disponible:
+            return mejor
+        cuantas += 1
+
+
+def ancho_caja(lineas):
+    return math.ceil(max(medir_ea(l) for l in lineas)) + 12
+
+
+def caja_centrada(lineas):
+    ancho = ancho_caja(lineas)
+    ox = round((medir_ea(" ".join(lineas)) - ancho) / 2)
+    oy = -ALTO_LINEA * (len(lineas) - 1)
+    return f"LMT=CX={ancho}:CY={ALTO_LINEA * len(lineas)}:OX={ox}:OY={oy}:HDN=0:BLD=0:ITA=0:UND=0:CLR=-1:ALN=1:DIR=0:ROT=0;"
+
+
+def caja_lazo(lineas):
+    n = len(lineas)
+    return (f"LMT=CX={ancho_caja(lineas)}:CY={ALTO_LINEA * n}:OX={LAZO}:OY={21 - 7 * n}"
+            ":HDN=0:BLD=0:ITA=0:UND=0:CLR=-1:ALN=0:DIR=0:ROT=0;")
+
+
+def M(de, a, texto):
+    return {"clase": "msg", "de": de, "a": a, "texto": texto}
+
+
+def R(de, a, texto):
+    return {"clase": "ret", "de": de, "a": a, "texto": texto}
+
+
+def S(en, texto):
+    return {"clase": "self", "de": en, "a": en, "texto": texto}
+
+
+def F(operador, de, a, *operandos):
+    return {"clase": "frag", "operador": operador, "de": de, "a": a, "operandos": list(operandos)}
+
+
+ACTOR_CLIENTE = [":Cliente", ":Proxy", ":Core", ":MySQL"]
+
+SECUENCIAS = [
+    {"codigo": "SD-1", "titulo": "Petición a través del proxy", "paso": 250,
+     "vidas": [(":Cliente", False), (":Proxy", False), (":Core", False)],
+     "pasos": [
+         S(0, "llave AES-256 y nonce nuevos; cifra {timestamp, nonce, body} con AES-GCM; envuelve la llave con RSA-OAEP (proxy.cer)"),
+         M(0, 1, "{key, iv, data}"),
+         S(1, "límites por IP y tamaño; abre la trama"),
+         F("break", 0, 1, ("excede un límite o la trama no se abre", [
+             R(1, 0, "error en claro (300, 400 o 500); cierra la conexión")])),
+         S(1, "reloj ±120 s y nonce"),
+         F("alt", 1, 2,
+           ("mensaje reciente y nonce nuevo", [
+               M(1, 2, "{keyId, timestamp, nonce, body, hmac, clientIp}"),
+               S(2, "HMAC-SHA256; reloj ±30 s y nonce"),
+               F("alt", 1, 2,
+                 ("sobre válido", [
+                     S(2, "token, rol y acción"),
+                     R(2, 1, "{status, data} o {status, code, traceId}")]),
+                 ("HMAC, reloj o nonce no válidos", [
+                     R(2, 1, "error 400; cierra la conexión")]),
+                 ("el Core no responde", [
+                     S(1, "error 500")]))]),
+           ("mensaje viejo o nonce repetido", [
+               S(1, "error 400")])),
+         S(1, "cifra la respuesta con la misma llave y un IV nuevo"),
+         R(1, 0, "{iv, data}"),
+         S(0, "descifra"),
+     ]},
+    {"codigo": "SD-2", "titulo": "Iniciar sesión con MFA", "paso": 180,
+     "vidas": [("Usuario", True)] + [(n, False) for n in ACTOR_CLIENTE],
+     "pasos": [
+         M(0, 1, "usuario y contraseña"),
+         R(1, 0, "teclado virtual aleatorio"),
+         F("break", 0, 1, ("selecciona «Cancelar» (FA-03)", [
+             S(1, "borra el código; regresa al paso 1")])),
+         M(0, 1, "código TOTP"),
+         M(1, 2, "LOGIN"),
+         S(1, "borra la contraseña"),
+         M(2, 3, "LOGIN + HMAC"),
+         M(3, 4, "SELECT usuario"),
+         R(4, 3, "fila del usuario"),
+         S(3, "cuenta activa y sin bloqueo; PBKDF2 y TOTP"),
+         F("alt", 2, 4,
+           ("credenciales correctas", [
+               M(3, 4, "UPDATE paso TOTP; reinicia intentos"),
+               S(3, "firma el token (HMAC-SHA256)"),
+               M(3, 4, "INSERT INICIO_SESION"),
+               R(3, 2, "token, rol, expiresAt")]),
+           ("credenciales incorrectas o cuenta bloqueada (FA-01, FA-02)", [
+               F("opt", 3, 4, ("cuenta activa y sin bloqueo", [
+                   M(3, 4, "UPDATE intentos y bloqueo")])),
+               M(3, 4, "INSERT INICIO_SESION_FALLIDO o CUENTA_BLOQUEADA"),
+               R(3, 2, "error 100, traceId")]),
+           ("fallo del servidor (EX-01)", [
+               R(3, 2, "error 500, traceId")])),
+         R(2, 1, "respuesta cifrada"),
+         F("alt", 0, 1,
+           ("trae el token", [
+               S(1, "guarda el token en memoria"),
+               R(1, 0, "pantalla de su rol")]),
+           ("error 100", [
+               R(1, 0, "mensaje genérico")]),
+           ("error 500 o sin respuesta (EX-01, EX-02)", [
+               R(1, 0, "folio del error o aviso")])),
+     ]},
+    {"codigo": "SD-3", "titulo": "Registrar orden firmada", "paso": 180,
+     "vidas": [("Operador", True)] + [(n, False) for n in ACTOR_CLIENTE],
+     "pasos": [
+         M(0, 1, "datos y documentos"),
+         F("loop", 0, 1, ("cada documento (1 a 3)", [
+             S(1, "SHA-256 del documento")])),
+         S(1, "valida los campos"),
+         F("break", 0, 1, ("campo no válido (FA-01)", [
+             R(1, 0, "marca el campo")])),
+         M(0, 1, "«Firmar y enviar» y contraseña del almacén"),
+         F("break", 0, 1, ("llave no disponible (FA-02)", [
+             R(1, 0, "no firma la orden")])),
+         S(1, "genera el folio; firma con SHA256withRSA"),
+         M(1, 2, "CREATE_ORDER"),
+         M(2, 3, "CREATE_ORDER + HMAC"),
+         S(3, "token, rol y campos"),
+         F("break", 2, 4, ("sesión, rol o campos no válidos (FA-03, FA-04)", [
+             M(3, 4, "INSERT del rechazo"),
+             R(3, 2, "error 100, 200 o 300")])),
+         M(3, 4, "SELECT cuenta y llave"),
+         R(4, 3, "cuenta y llave pública"),
+         S(3, "verifica la firma"),
+         F("alt", 2, 4,
+           ("firma válida", [
+               S(3, "cifra con AES-256-GCM"),
+               M(3, 4, "INSERT orden y documentos"),
+               M(3, 4, "INSERT ORDEN_CREADA"),
+               R(3, 2, "ORDER_CREATED, folio")]),
+           ("firma no válida (FA-05)", [
+               M(3, 4, "INSERT ORDEN_RECHAZADA"),
+               R(3, 2, "error 400; cierra la conexión")]),
+           ("folio repetido o fallo del servidor (FA-04, EX-01)", [
+               S(3, "revierte la transacción"),
+               R(3, 2, "error 300 o 500")])),
+         R(2, 1, "respuesta cifrada"),
+         F("alt", 0, 1,
+           ("orden creada", [
+               R(1, 0, "folio de la orden")]),
+           ("error o sin respuesta (EX-02)", [
+               R(1, 0, "mensaje y folio del error")])),
+     ]},
+    {"codigo": "SD-4", "titulo": "Revisar orden y su firma", "paso": 180,
+     "vidas": [("Autorizador", True)] + [(n, False) for n in ACTOR_CLIENTE],
+     "pasos": [
+         M(0, 1, "elige una orden"),
+         M(1, 2, "GET_ORDER"),
+         M(2, 3, "GET_ORDER + HMAC"),
+         S(3, "token, rol y folio"),
+         F("break", 2, 4, ("sesión, rol o folio no válidos (FA-01, FA-02)", [
+             M(3, 4, "INSERT del rechazo"),
+             R(3, 2, "error 100, 200 o 300")])),
+         M(3, 4, "SELECT orden y documentos"),
+         R(4, 3, "campos cifrados"),
+         F("loop", 3, 4, ("cada campo y documento", [
+             S(3, "descifra; recalcula el SHA-256")])),
+         S(3, "verifica la firma del operador"),
+         F("alt", 2, 4,
+           ("orden íntegra", [
+               R(3, 2, "orden, documentos, firma y llave pública")]),
+           ("orden alterada (FA-03)", [
+               M(3, 4, "INSERT ORDEN_ALTERADA"),
+               R(3, 2, "error 400; cierra la conexión")]),
+           ("fallo del servidor (EX-01)", [
+               R(3, 2, "error 500")])),
+         R(2, 1, "respuesta cifrada"),
+         F("alt", 0, 1,
+           ("trae la orden", [
+               S(1, "verifica la firma"),
+               F("alt", 0, 1,
+                 ("firma válida", [
+                     R(1, 0, "orden, documentos y resultado")]),
+                 ("firma no válida (FA-04)", [
+                     R(1, 0, "aviso; no permite decidir")]))]),
+           ("error o sin respuesta (EX-01, EX-02)", [
+               R(1, 0, "aviso o folio del error")])),
+     ]},
+    {"codigo": "SD-5", "titulo": "Autorizar o rechazar orden", "paso": 180,
+     "vidas": [("Autorizador", True)] + [(n, False) for n in ACTOR_CLIENTE],
+     "pasos": [
+         M(0, 1, "«Aprobar» o «Rechazar»"),
+         R(1, 0, "teclado virtual"),
+         M(0, 1, "código TOTP y contraseña del almacén"),
+         F("break", 0, 1, ("llave no disponible (FA-01)", [
+             R(1, 0, "no firma el dictamen")])),
+         S(1, "firma el dictamen con SHA256withRSA"),
+         M(1, 2, "DECIDE_ORDER"),
+         M(2, 3, "DECIDE_ORDER + HMAC"),
+         S(3, "token, rol y código TOTP"),
+         F("break", 2, 4, ("sesión, rol o código no válidos (FA-02, FA-03)", [
+             M(3, 4, "INSERT del rechazo"),
+             R(3, 2, "error 100 o 200")])),
+         M(3, 4, "SELECT orden y documentos"),
+         R(4, 3, "campos cifrados"),
+         S(3, "revisa la orden como en CU-06; firma del autorizador"),
+         F("alt", 2, 4,
+           ("orden íntegra y firma válida", [
+               M(3, 4, "UPDATE si PENDIENTE y no es el solicitante"),
+               F("alt", 2, 4,
+                 ("se actualizó la orden", [
+                     M(3, 4, "INSERT decisión"),
+                     R(3, 2, "OK")]),
+                 ("la decisión ya no procede (FA-06)", [
+                     R(3, 2, "la orden no cambia")]))]),
+           ("orden alterada (FA-04)", [
+               M(3, 4, "INSERT ORDEN_ALTERADA"),
+               R(3, 2, "error 400; cierra la conexión")]),
+           ("firma no válida (FA-05)", [
+               R(3, 2, "error 400; cierra la conexión")]),
+           ("fallo del servidor (EX-01)", [
+               S(3, "revierte la transacción"),
+               R(3, 2, "error 500")])),
+         R(2, 1, "respuesta cifrada"),
+         R(1, 0, "resultado, aviso o folio del error"),
+     ]},
+    {"codigo": "SD-6", "titulo": "Verificar integridad", "paso": 180,
+     "vidas": [("Auditor", True)] + [(n, False) for n in ACTOR_CLIENTE],
+     "pasos": [
+         M(0, 1, "«Verificar integridad»"),
+         M(1, 2, "VERIFY_INTEGRITY"),
+         M(2, 3, "VERIFY_INTEGRITY + HMAC"),
+         S(3, "token y rol"),
+         F("break", 2, 4, ("sesión o rol no válidos (FA-01)", [
+             M(3, 4, "INSERT del rechazo"),
+             R(3, 2, "error 100 o 200")])),
+         M(3, 4, "SELECT bitácora"),
+         R(4, 3, "filas en orden"),
+         F("loop", 3, 4, ("cada fila", [
+             S(3, "HMAC-SHA256 de la fila y el hash anterior"),
+             F("break", 3, 4, ("no coincide con el hash guardado (FA-02)", [
+                 S(3, "anota la primera fila rota")]))])),
+         F("opt", 3, 4, ("la cadena no se rompió", [
+             S(3, "compara el último hash con el ancla"),
+             F("opt", 3, 4, ("faltan filas o el ancla no coincide (FA-03)", [
+                 S(3, "anota la bitácora incompleta")]))])),
+         M(3, 4, "SELECT órdenes y documentos"),
+         R(4, 3, "órdenes cifradas"),
+         F("loop", 3, 4, ("cada orden", [
+             S(3, "descifra; SHA-256 y firmas"),
+             F("opt", 3, 4, ("no pasa la revisión (FA-04)", [
+                 S(3, "anota la orden y su motivo")]))])),
+         F("alt", 2, 4,
+           ("se registra el resultado", [
+               M(3, 4, "INSERT BITACORA_VERIFICADA"),
+               R(3, 2, "resultado y alertas")]),
+           ("fallo del servidor (EX-01)", [
+               R(3, 2, "error 500")])),
+         R(2, 1, "respuesta cifrada"),
+         R(1, 0, "resultado o alertas"),
+     ]},
+]
+
+
+class Maqueta:
+    def __init__(self, sd):
+        self.sd = sd
+        self.paso = sd["paso"]
+        self.centros = [IZQUIERDA + ANCHO_VIDA // 2 + self.paso * i for i in range(len(sd["vidas"]))]
+        self.previo = 100
+        self.fondo = 100
+        self.limite = None
+        self.conectores = []
+        self.fragmentos = []
+
+    def libre_lazo(self, i):
+        if i < len(self.centros) - 1:
+            return self.paso - LAZO - 16
+        return 230
+
+    def mensaje(self, m, ruta):
+        propio = m["clase"] == "self"
+        if propio:
+            lineas = envolver(m["texto"], self.libre_lazo(m["de"]))
+            n = len(lineas)
+            arriba, abajo = min(0, 7 - 7 * n), max(16, 7 + 7 * n)
+            lmt = caja_lazo(lineas)
+            derecha = self.centros[m["de"]] + LAZO + ancho_caja(lineas)
+            izquierda = self.centros[m["de"]]
+        else:
+            tramo = abs(self.centros[m["de"]] - self.centros[m["a"]])
+            lineas = envolver(m["texto"], tramo - 34)
+            n = len(lineas)
+            arriba, abajo = -(ALTO_LINEA * n + 2), 3
+            lmt = caja_centrada(lineas) if n > 1 else ""
+            derecha = max(self.centros[m["de"]], self.centros[m["a"]])
+            izquierda = min(self.centros[m["de"]], self.centros[m["a"]])
+        y = max(self.previo + MINIMO, self.fondo + HOLGURA - arriba)
+        if self.limite is not None:
+            y = max(y, self.limite + 2 - arriba)
+        sy = BASE_EA - (y - self.previo)
+        self.conectores.append({
+            "de": f"v{m['de']}", "a": f"v{m['a']}", "tipo": "Sequence", "nombre": "\r\n".join(lineas),
+            "pdata1": "Synchronous", "pdata4": "1" if m["clase"] == "ret" else "0",
+            "pdata5": f"SX=0;SY={sy};EX=0;EY=0;$LLB=;LLT=;{lmt}LMB=;LRT=;LRB=;IRHS=;ILHS=;",
+            "banderas": "Activation=0;", "y": y, "ruta": [list(r) for r in ruta],
+            "izquierda": izquierda, "derecha": derecha, "propio": propio})
+        self.previo = y
+        self.fondo = y + abajo
+        self.limite = None
+        return {"izquierda": izquierda, "derecha": derecha, "propio": propio}
+
+    def fragmento(self, f, ruta, nivel):
+        clave = f"f{len(self.fragmentos) + 1}"
+        registro = {"clave": clave, "tipo": "InteractionFragment", "nombre": "", "operador": OPERADORES[f["operador"]],
+                    "operador_texto": f["operador"], "nivel": nivel, "ruta": [list(r) for r in ruta]}
+        self.fragmentos.append(registro)
+        t = self.fondo + 10
+        if self.limite is not None:
+            t = max(t, self.limite + 2)
+        self.fondo = t
+        self.limite = t + CABECERA
+        bordes = [t]
+        izquierda = self.centros[f["de"]] - MARGEN
+        derecha = self.centros[f["a"]] + MARGEN
+        guardas = []
+        for i, (guarda, pasos) in enumerate(f["operandos"]):
+            if i > 0:
+                s = self.fondo + HOLGURA
+                bordes.append(s)
+                self.fondo = s
+                self.limite = s + GUARDA
+            guardas.append(guarda)
+            for p in pasos:
+                hijo = self.colocar(p, ruta + [(clave, i)], nivel + 1)
+                if p["clase"] == "frag":
+                    izquierda = min(izquierda, hijo["izquierda"] - ANIDADO)
+                    derecha = max(derecha, hijo["derecha"] + ANIDADO)
+                else:
+                    izquierda = min(izquierda, hijo["izquierda"] - MARGEN)
+                    derecha = max(derecha, hijo["derecha"] + (10 if hijo["propio"] else MARGEN))
+        b = self.fondo + 10
+        bordes.append(b)
+        derecha = max(derecha, izquierda + max(medir_ea(f"[{g}]") for g in guardas) + 24,
+                      izquierda + medir_ea(f["operador"]) + 40)
+        self.fondo = b
+        self.limite = None
+        registro.update({"l": round(izquierda), "r": round(derecha), "t": t, "b": b,
+                         "particiones": [{"guarda": g, "alto": bordes[i + 1] - bordes[i]} for i, g in enumerate(guardas)],
+                         "bordes": bordes})
+        return {"izquierda": izquierda, "derecha": derecha}
+
+    def colocar(self, p, ruta, nivel):
+        if p["clase"] == "frag":
+            return self.fragmento(p, ruta, nivel)
+        return self.mensaje(p, ruta)
+
+    def plan(self):
+        for p in self.sd["pasos"]:
+            self.colocar(p, [], 0)
+        fondo = self.fondo + 30
+        objetos = []
+        for i, (nombre, actor) in enumerate(self.sd["vidas"]):
+            objetos.append({"clave": f"v{i}", "tipo": "Actor" if actor else "Sequence", "nombre": nombre,
+                            "l": self.centros[i] - ANCHO_VIDA // 2, "r": self.centros[i] + ANCHO_VIDA // 2,
+                            "t": 50, "b": fondo})
+        objetos += sorted(self.fragmentos, key=lambda f: f["nivel"])
+        nombre = f"{self.sd['codigo']} {self.sd['titulo']}"
+        return {"paquete": nombre, "nombre": nombre, "tipo": "Sequence", "estilo": True,
+                "archivo": f"{self.sd['codigo'].lower()}.png", "centros": self.centros,
+                "objetos": objetos, "conectores": self.conectores}
+
+
+def bandas(fragmento):
+    b = fragmento["bordes"]
+    return [(b[i], b[i + 1]) for i in range(len(b) - 1)]
+
+
+def comprobar(d, fragmentos, conectores, centros):
+    errores = []
+    for c in conectores:
+        de, a = int(c["de"][1:]), int(c["a"][1:])
+        izquierda, derecha = min(centros[de], centros[a]), max(centros[de], centros[a])
+        if de == a:
+            derecha += LAZO
+        dentro = []
+        for f in fragmentos:
+            for i, (arriba, abajo) in enumerate(bandas(f)):
+                if arriba < c["y"] < abajo and f["l"] < izquierda and derecha < f["r"]:
+                    dentro.append([f["clave"], i])
+        if sorted(dentro) != sorted(c["ruta"]):
+            errores.append(f"{d}: «{c['nombre']}» y={c['y']} está en {dentro}, se esperaba {c['ruta']}")
+    for f in fragmentos:
+        for g in fragmentos:
+            if f is g:
+                continue
+            contiene = f["l"] < g["l"] and g["r"] < f["r"] and f["t"] < g["t"] and g["b"] < f["b"]
+            ajenos = g["b"] < f["t"] or f["b"] < g["t"]
+            if not (contiene or ajenos or (g["l"] < f["l"] and f["r"] < g["r"] and g["t"] < f["t"] and f["b"] < g["b"])):
+                errores.append(f"{d}: {f['clave']} y {g['clave']} se cruzan")
+    return errores
+
+
+if __name__ == "__main__":
+    plan = {"diagramas": []}
+    errores = []
+    for sd in SECUENCIAS:
+        d = Maqueta(sd).plan()
+        fragmentos = [o for o in d["objetos"] if o["tipo"] == "InteractionFragment"]
+        errores += comprobar(d["nombre"], fragmentos, d["conectores"], d["centros"])
+        plan["diagramas"].append(d)
+        alto = max(o["b"] for o in d["objetos"])
+        ancho = max(o["r"] for o in d["objetos"])
+        print(f"{d['nombre']}: {len(d['conectores'])} mensajes, {len(fragmentos)} fragmentos, {ancho} x {alto}")
+        for f in fragmentos:
+            print(f"   {f['clave']} {f['operador_texto']:5} nivel {f['nivel']} l={f['l']} r={f['r']} t={f['t']} b={f['b']} "
+                  + " | ".join(f"[{p['guarda']}] {p['alto']}" for p in f["particiones"]))
+    pathlib.Path(sys.argv[1]).write_text(json.dumps(plan, ensure_ascii=False, indent=1), encoding="utf-8")
+    if errores:
+        print("\n".join(errores))
+        sys.exit(1)
+    print("maqueta correcta: cada mensaje cae en su fragmento y operando")

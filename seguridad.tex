@@ -1,0 +1,334 @@
+\section{Matriz de vulnerabilidades y riesgos}
+\label{sec:matriz}
+
+Esta sección analiza seis debilidades propias de una aplicación Java que se comunica por \textit{sockets} y guarda sus datos en MySQL (E-33). Cada una sigue la cadena bug $\rightarrow$ vulnerabilidad $\rightarrow$ amenaza $\rightarrow$ riesgo: el bug es el error de programación o de configuración; la vulnerabilidad, la debilidad que crea; la amenaza, quién la aprovecha y cómo; y el riesgo, el daño para la organización que usa SecureVault. Cada debilidad lleva su categoría del OWASP Top 10:2025 \parencite{owasp2025top10}, su tipo en el catálogo CWE \parencite{mitre2026cwe} y su severidad con las métricas base de CVSS 3.1 \parencite{first2019cvss}.
+
+Cada ficha da el vector CVSS, que lista cada métrica base con la letra de su valor (por ejemplo, \texttt{AV:N} es un ataque por la red), el puntaje que resulta y la razón de cada valor. La Tabla~\ref{tab:cvss} recuerda qué significa cada abreviatura. El puntaje va de 0 a 10: de 0.1 a 3.9 la severidad es baja, de 4.0 a 6.9 media, de 7.0 a 8.9 alta y de 9.0 a 10 crítica \parencite{first2019cvss}.
+
+\begin{table}[H]
+    \centering
+    \small
+    \caption{Métricas base de CVSS 3.1 y sus valores.}
+    \label{tab:cvss}
+    \begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{3.4cm} >{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}p{5.4cm}}
+        \toprule
+        \rowcolor{azulmarino}\enc{Métrica} & \enc{Qué mide} & \enc{Valores} \\
+        \midrule
+        \texttt{AV}, vector de ataque & Desde dónde se puede atacar. & \texttt{N} por la red; \texttt{A} desde la misma red local; \texttt{L} desde la propia computadora; \texttt{P} tocando el equipo. \\ \hline
+        \texttt{AC}, complejidad del ataque & Si el ataque depende de condiciones que el atacante no controla. & \texttt{L} baja: funciona siempre; \texttt{H} alta: depende de esas condiciones. \\ \hline
+        \texttt{PR}, privilegios requeridos & Qué cuenta necesita el atacante antes de atacar. & \texttt{N} ninguna; \texttt{L} de usuario normal; \texttt{H} de administrador. \\ \hline
+        \texttt{UI}, interacción del usuario & Si otra persona tiene que hacer algo para que el ataque funcione. & \texttt{N} no hace falta; \texttt{R} hace falta. \\ \hline
+        \texttt{S}, alcance & Si el daño sale del componente vulnerable. & \texttt{U} no sale; \texttt{C} alcanza otros componentes. \\ \hline
+        \texttt{C}, confidencialidad & Cuánta información puede leer el atacante. & \texttt{H} alta; \texttt{L} baja; \texttt{N} ninguna. \\ \hline
+        \texttt{I}, integridad & Cuánta información puede cambiar. & \texttt{H} alta; \texttt{L} baja; \texttt{N} ninguna. \\ \hline
+        \texttt{A}, disponibilidad & Cuánto afecta al servicio. & \texttt{H} alta; \texttt{L} baja; \texttt{N} ninguna. \\
+        \bottomrule
+    \end{tabularx}
+\end{table}
+
+La severidad mide el riesgo inherente: el que tendría SecureVault con el bug y sin el control. Cada ficha termina con el control que lo evita, las pruebas que lo demuestran y el riesgo que queda. La Tabla~\ref{tab:matriz} resume las seis.
+
+\begin{table}[H]
+    \centering
+    \small
+    \caption{Resumen de la matriz de vulnerabilidades y riesgos.}
+    \label{tab:matriz}
+    \begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{1cm} >{\raggedright\arraybackslash}p{2.9cm} >{\raggedright\arraybackslash}p{3cm} >{\raggedright\arraybackslash}p{1.5cm} >{\raggedright\arraybackslash}X}
+        \toprule
+        \rowcolor{azulmarino}\enc{ID} & \enc{Debilidad} & \enc{OWASP Top 10:2025} & \enc{CVSS sin control} & \enc{Control en SecureVault} \\
+        \midrule
+        V-01 & Transmisión en claro por \textit{socket} & A04 Cryptographic Failures & 6.5 Media & Cifrado híbrido entre cliente y proxy, TLS entre proxy y Core, JDBC con TLS (E-10, E-11). \\ \hline
+        V-02 & Concatenación de SQL & A05 Injection & 9.8 Crítica & \texttt{PreparedStatement}, primitivas de dominio y cuenta de menor privilegio (E-12, E-23, E-28). \\ \hline
+        V-03 & Falsificación del token & A01 Broken Access Control & 8.1 Alta & Token firmado con HMAC-SHA256, vencimiento, revocación y rol revisado en cada petición (E-21, E-22). \\ \hline
+        V-04 & Inundación de conexiones & A10 Mishandling of Exceptional Conditions & 7.5 Alta & Límites por IP, tamaño máximo de trama y plazos en el proxy y el Core (E-17, E-18). \\ \hline
+        V-05 & Modificación directa de la bitácora & A09 Security Logging and Alerting Failures & 6.5 Media & Cadena HMAC-SHA256 con ancla y solo \texttt{SELECT} e \texttt{INSERT} sobre la bitácora (E-26, E-29). \\ \hline
+        V-06 & Credenciales expuestas en memoria & A06 Insecure Design & 4.7 Media & \texttt{char[]} y \texttt{byte[]} borrados después de usarse y llave compartida en una variable de entorno (E-15, E-19). \\
+        \bottomrule
+    \end{tabularx}
+\end{table}
+
+\vulnerabilidad{V-01: Transmisión en claro por socket}{sec:v01}
+\begin{fichacaso}
+Bug & El cliente abre un \texttt{Socket} y escribe la petición JSON con un \texttt{PrintWriter}, sin cifrarla. El proxy la reenvía igual al Core, y el Core se conecta a MySQL sin TLS.\\ \hline
+Vulnerabilidad & El usuario, la contraseña, el código TOTP, el token y los datos de cada orden viajan legibles por la red.\\ \hline
+Amenaza & Alguien conectado a la misma red local captura el tráfico con Wireshark, o se pone en medio con \textit{ARP spoofing} y lee o cambia los mensajes.\\ \hline
+Riesgo & Con la contraseña y el token suplanta al operador o al autorizador. Además se filtran los montos, los beneficiarios y los documentos de las órdenes.\\ \hline
+OWASP Top 10:2025 & A04 Cryptographic Failures: pide no mandar datos confidenciales por protocolos sin cifrar.\\ \hline
+CWE & CWE-319, transmisión en claro de información sensible.\\ \hline
+Severidad sin el control & \celda{\texttt{CVSS:3.1/AV:A/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N}: 6.5, media.
+\begin{itemize}
+  \item \texttt{AV:A}: hay que estar conectado a la misma red local que el cliente, el proxy o el Core.
+  \item \texttt{AC:L}: basta con capturar con Wireshark; el tráfico en claro se lee igual cada vez.
+  \item \texttt{PR:N}: escuchar la red no pide ninguna cuenta de SecureVault.
+  \item \texttt{UI:N}: basta con que los usuarios trabajen como siempre; no hay que engañarlos.
+  \item \texttt{S:U}: el daño se queda en SecureVault y sus datos.
+  \item \texttt{C:H}: viajan la contraseña, el código TOTP, el token y los datos de cada orden.
+  \item \texttt{I:N}: solo escuchar no cambia nada. Si el atacante se pone en medio, sube a \texttt{H}.
+  \item \texttt{A:N}: el servicio sigue funcionando.
+\end{itemize}}\\ \hline
+Control en SecureVault & \celda{\begin{itemize}
+  \item Entre cliente y proxy, cada petición lleva una llave AES-256 nueva, envuelta con RSA-OAEP con la llave pública del proxy; el contenido va en AES-GCM con marca de tiempo y \textit{nonce} contra la repetición (E-10).
+  \item Entre proxy y Core, TLS 1.3 o 1.2 con el certificado del Core fijado, además del sobre con HMAC (E-11).
+  \item Entre Core y MySQL, JDBC con \texttt{sslMode=REQUIRED} (Tabla~\ref{tab:canales}).
+\end{itemize}}\\ \hline
+Evidencia & \texttt{RequestOpenerTest} y \texttt{ResponseOpenerTest} (proxy) rechazan un bit alterado, otra llave y una respuesta reflejada; \texttt{FreshnessGuardTest}, los mensajes viejos o repetidos; \texttt{TlsPolicyTest} y \texttt{TrustStoreLoaderTest} revisan la configuración de TLS. La prueba anti-\textit{sniffing} (E-35) lo muestra con una captura de Wireshark.\\ \hline
+Riesgo residual & El cliente JavaFX todavía no se conecta al proxy ni cifra sus peticiones: el canal solo está probado con el cliente de prueba del proxy. Quien robe la llave privada del proxy puede descifrar el tráfico que haya capturado antes, porque la llave de cada petición viaja envuelta con ella.\\
+\end{fichacaso}
+
+\vulnerabilidad{V-02: Concatenación de SQL}{sec:v02}
+\begin{fichacaso}
+Bug & El Core arma la consulta concatenando lo que manda el cliente en un \texttt{Statement}:\newline \texttt{executeQuery(\textquotedbl{}SELECT * FROM usuarios WHERE usuario = \textquotesingle{}\textquotedbl{} + usuario + \textquotedbl{}\textquotesingle{}\textquotedbl{})}.\\ \hline
+Vulnerabilidad & MySQL interpreta como SQL cualquier comilla o palabra que el atacante meta en el campo.\\ \hline
+Amenaza & Un atacante que conoce el protocolo manda como usuario \texttt{\textquotesingle{} OR \textquotesingle{}1\textquotesingle{}=\textquotesingle{}1\textquotesingle{} -{}- } en \texttt{LOGIN}, o SQL dentro del beneficiario o la descripción de una orden.\\ \hline
+Riesgo & Entra sin contraseña, lee las órdenes de todos, cambia su estado o borra la bitácora: un fraude sin rastro.\\ \hline
+OWASP Top 10:2025 & A05 Injection: pide una interfaz parametrizada que no pase los datos por el intérprete.\\ \hline
+CWE & CWE-89, inyección de SQL.\\ \hline
+Severidad sin el control & \celda{\texttt{CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H}: 9.8, crítica.
+\begin{itemize}
+  \item \texttt{AV:N}: la petición llega por la red al proxy, como cualquier otra.
+  \item \texttt{AC:L}: la misma cadena funciona siempre.
+  \item \texttt{PR:N}: basta con \texttt{LOGIN}, que no pide sesión.
+  \item \texttt{UI:N}: no hace falta ningún otro usuario.
+  \item \texttt{S:U}: el daño se queda en la base de SecureVault.
+  \item \texttt{C:H}: lee todas las tablas, incluidas las órdenes y las cuentas.
+  \item \texttt{I:H}: cambia el estado de las órdenes y la bitácora.
+  \item \texttt{A:H}: sin el control de privilegios, la cuenta de la aplicación también puede borrar las tablas.
+\end{itemize}}\\ \hline
+Control en SecureVault & \celda{\begin{itemize}
+  \item Todas las consultas usan \texttt{PreparedStatement} con el SQL en constantes (E-12).
+  \item Antes de llegar a la base, cada campo pasa por una primitiva de dominio inmutable que rechaza lo que no cumple su regla, en lugar de limpiarlo (E-23).
+  \item La cuenta \texttt{securevault\_app} solo tiene \texttt{SELECT}, \texttt{INSERT} y el \texttt{UPDATE} de columnas concretas, sin \texttt{DELETE} ni cambios de estructura (E-28).
+\end{itemize}}\\ \hline
+Evidencia & El código del Core y del proxy no tiene ninguna llamada a \texttt{createStatement}. \texttt{UsernameTest} y las pruebas de cada primitiva revisan sus límites. Los permisos de \texttt{securevault\_app} se comprobaron en MySQL.\\ \hline
+Riesgo residual & Una consulta parametrizada no evita un error de lógica en la propia consulta. La cuenta de la aplicación puede leer todas las órdenes, aunque cifradas: sin la llave del Core no las descifra.\\
+\end{fichacaso}
+
+\vulnerabilidad{V-03: Falsificación del token}{sec:v03}
+\begin{fichacaso}
+Bug & El token es el JSON del usuario y su rol en Base64, sin firma o con una firma que el servidor no revisa, o el servidor acepta el algoritmo que dice el encabezado del token.\\ \hline
+Vulnerabilidad & Cualquiera puede cambiar el usuario o el rol del token y el servidor le cree.\\ \hline
+Amenaza & Un operador cambia \texttt{OPERADOR} por \texttt{AUTORIZADOR} en su propio token, o vuelve a usar un token después de cerrar sesión.\\ \hline
+Riesgo & El operador aprueba sus propias órdenes: se rompe la segregación de funciones (E-05) y puede mover dinero sin un segundo responsable.\\ \hline
+OWASP Top 10:2025 & A01 Broken Access Control: incluye alterar o repetir un JWT para cambiar los permisos.\\ \hline
+CWE & CWE-347, verificación incorrecta de una firma criptográfica.\\ \hline
+Severidad sin el control & \celda{\texttt{CVSS:3.1/AV:N/AC:L/PR:L/UI:N/S:U/C:H/I:H/A:N}: 8.1, alta.
+\begin{itemize}
+  \item \texttt{AV:N}: el token alterado viaja por la red como cualquier petición.
+  \item \texttt{AC:L}: si el servidor no revisa la firma, cambiar el rol funciona siempre.
+  \item \texttt{PR:L}: necesita una cuenta propia, por ejemplo de operador, para tener un token que alterar.
+  \item \texttt{UI:N}: no necesita a otro usuario.
+  \item \texttt{S:U}: el daño se queda en SecureVault.
+  \item \texttt{C:H}: ve las órdenes y la bitácora que su rol no le deja ver.
+  \item \texttt{I:H}: aprueba órdenes, incluidas las suyas.
+  \item \texttt{A:N}: no detiene el servicio.
+\end{itemize}}\\ \hline
+Control en SecureVault & \celda{\begin{itemize}
+  \item El Core firma el token \texttt{[Header].[Payload].[Signature]} con HMAC-SHA256 y un encabezado fijo (\texttt{HS256}); vence a los 15 minutos y su \texttt{jti} se guarda en \texttt{tokens\_revocados} al cerrar sesión (E-21).
+  \item En cada petición, el Core revisa la firma con una comparación de tiempo constante, el vencimiento y la revocación, y decide el permiso con el rol del token, no con lo que diga la petición (E-22).
+  \item Aun con un rol falso, aprobar una orden pide la firma RSA del autorizador, y MySQL impide que el solicitante apruebe su propia orden.
+\end{itemize}}\\ \hline
+Evidencia & \texttt{TokenCodecTest} rechaza un token con un bit cambiado; \texttt{SessionGateTest}, un rol que no corresponde a la acción; \texttt{RevokedTokenRepositoryDatabaseTest}, un token revocado. La prueba de no repudio e integridad del token (E-37) lo muestra con el servidor en marcha.\\ \hline
+Riesgo residual & Quien robe la llave HMAC del Core puede firmar tokens válidos. Un token robado sirve hasta 15 minutos o hasta que su dueño cierre sesión. El cliente JavaFX todavía no guarda ni envía el token.\\
+\end{fichacaso}
+
+\vulnerabilidad{V-04: Inundación de conexiones}{sec:v04}
+\begin{fichacaso}
+Bug & El servidor crea un hilo por cada \texttt{accept()} y lee cada petición con \texttt{BufferedReader.readLine()}, sin límite de tamaño ni de tiempo.\\ \hline
+Vulnerabilidad & Un solo cliente puede abrir miles de conexiones, mandar una línea sin fin o mandar un byte cada pocos segundos (\textit{slowloris}), y agotar los hilos y la memoria del servidor.\\ \hline
+Amenaza & Un atacante en la red con un programa de \textit{sockets}, sin necesidad de cuenta.\\ \hline
+Riesgo & El proxy o el Core dejan de responder y nadie puede registrar ni autorizar órdenes mientras dure el ataque.\\ \hline
+OWASP Top 10:2025 & A10 Mishandling of Exceptional Conditions: incluye el agotamiento de recursos y pide límites, cuotas y control de frecuencia.\\ \hline
+CWE & CWE-770, asignación de recursos sin límites ni control de frecuencia.\\ \hline
+Severidad sin el control & \celda{\texttt{CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H}: 7.5, alta.
+\begin{itemize}
+  \item \texttt{AV:N}: las conexiones llegan por la red.
+  \item \texttt{AC:L}: abrir conexiones o mandar una línea sin fin funciona siempre.
+  \item \texttt{PR:N}: el servidor reserva el hilo y la memoria antes de pedir sesión.
+  \item \texttt{UI:N}: nadie más tiene que hacer nada.
+  \item \texttt{S:U}: se cae el componente atacado, el proxy o el Core.
+  \item \texttt{C:N}: no lee ningún dato.
+  \item \texttt{I:N}: no cambia ningún dato.
+  \item \texttt{A:H}: nadie puede registrar ni autorizar órdenes mientras dura el ataque.
+\end{itemize}}\\ \hline
+Control en SecureVault & \celda{\begin{itemize}
+  \item El proxy acepta 5 peticiones por segundo por IP con ráfaga de 5, hasta 4 conexiones por IP y un grupo de hilos acotado (E-17).
+  \item Corta las líneas de más de 4~MiB o con UTF-8 inválido, deja pasar pocas líneas grandes a la vez y da 30 segundos a cada petición (E-18).
+  \item El Core repite los límites de tamaño (3~MiB) y de tiempo por petición y por conexión.
+\end{itemize}}\\ \hline
+Evidencia & \texttt{RequestRateLimiterTest}, \texttt{ConnectionLimiterTest}, \texttt{ClientLineReaderTest} y \texttt{LargeLineGateTest} en el proxy; \texttt{LineReaderTest} y \texttt{CoreServerLimitsTest} en el Core.\\ \hline
+Riesgo residual & Los límites son por IP: muchas computadoras a la vez (un ataque distribuido) todavía pueden saturar el proxy. No se ha probado con carga real.\\
+\end{fichacaso}
+
+\vulnerabilidad{V-05: Modificación directa de la bitácora}{sec:v05}
+\begin{fichacaso}
+Bug & La cuenta JDBC de la aplicación tiene todos los permisos sobre \texttt{bitacora\_seguridad}, y cada fila se guarda sola, sin nada que la ligue con la anterior.\\ \hline
+Vulnerabilidad & Quien tenga esa cuenta o acceso a MySQL puede cambiar o borrar registros sin dejar huella.\\ \hline
+Amenaza & Un empleado con acceso a la base, o quien robe la contraseña de la aplicación, borra o cambia la fila que lo muestra aprobando una orden fraudulenta.\\ \hline
+Riesgo & Se pierden la trazabilidad y el no repudio: no queda evidencia para investigar el fraude.\\ \hline
+OWASP Top 10:2025 & A09 Security Logging and Alerting Failures: pide proteger la integridad de los registros, por ejemplo con tablas de solo inserción.\\ \hline
+CWE & CWE-732, permisos incorrectos sobre un recurso crítico.\\ \hline
+Severidad sin el control & \celda{\texttt{CVSS:3.1/AV:N/AC:L/PR:L/UI:N/S:U/C:N/I:H/A:N}: 6.5, media.
+\begin{itemize}
+  \item \texttt{AV:N}: un cliente de MySQL se conecta por la red al puerto 3306.
+  \item \texttt{AC:L}: basta con un \texttt{UPDATE} o un \texttt{DELETE}.
+  \item \texttt{PR:L}: necesita la contraseña de la cuenta de la aplicación o una cuenta de la base.
+  \item \texttt{UI:N}: nadie más interviene.
+  \item \texttt{S:U}: el daño se queda en la base de SecureVault.
+  \item \texttt{C:N}: la debilidad es poder cambiar la bitácora, no leerla.
+  \item \texttt{I:H}: cambia o borra cualquier registro sin dejar huella.
+  \item \texttt{A:N}: el sistema sigue funcionando.
+\end{itemize}
+CVSS mide el daño técnico; el daño real, perder la prueba de un fraude, es mayor.}\\ \hline
+Control en SecureVault & \celda{\begin{itemize}
+  \item Cada fila lleva un HMAC-SHA256 de sus datos y del hash de la fila anterior, con una llave que solo tiene el Core, y un ancla fuera de la base guarda el último hash (E-26).
+  \item La cuenta \texttt{securevault\_app} solo tiene \texttt{SELECT} e \texttt{INSERT} sobre la bitácora (E-29).
+  \item El Core verifica la cadena al arrancar y no escribe si el ancla no coincide; el auditor la verifica cuando quiera (CU-09).
+\end{itemize}}\\ \hline
+Evidencia & \texttt{AuditChainVerifierTest} y \texttt{AuditChainDatabaseTest} prueban la cadena y el ancla; \texttt{VerifyIntegrityHandlerTest}, la respuesta al auditor. La prueba de integridad de la bitácora (E-36) cambia una fila a mano en MySQL y muestra la alerta.\\ \hline
+Riesgo residual & Un administrador de MySQL que borre filas no se puede impedir, solo detectar; si además tuviera la llave del Core y el ancla, podría rehacer la cadena. La verificación no detecta una orden decidida que vuelve a \texttt{PENDIENTE}.\\
+\end{fichacaso}
+
+\vulnerabilidad{V-06: Credenciales expuestas en memoria}{sec:v06}
+\begin{fichacaso}
+Bug & La contraseña se lee con \texttt{getText()} y se guarda en un \texttt{String}, y la llave compartida del proxy está escrita como constante en el código.\\ \hline
+Vulnerabilidad & Un \texttt{String} es inmutable: la contraseña se queda en el \textit{heap} hasta que pasa el recolector de basura y no se puede borrar. La constante queda en el código fuente y en el \texttt{.class}.\\ \hline
+Amenaza & Un programa malicioso con los permisos del usuario, alguien que obtiene un volcado de memoria de la JVM o el archivo de paginación, o quien lea el código.\\ \hline
+Riesgo & Con la contraseña, y si además obtiene el código TOTP, suplanta al usuario; con la llave compartida firma sobres como si fuera el proxy.\\ \hline
+OWASP Top 10:2025 & A06 Insecure Design, que incluye guardar información sensible en claro en la memoria.\\ \hline
+CWE & CWE-316, información sensible en claro en la memoria; CWE-798, credenciales escritas en el código.\\ \hline
+Severidad sin el control & \celda{\texttt{CVSS:3.1/AV:L/AC:H/PR:L/UI:N/S:U/C:H/I:N/A:N}: 4.7, media.
+\begin{itemize}
+  \item \texttt{AV:L}: hay que ejecutar un programa en la computadora o tener un volcado de su memoria.
+  \item \texttt{AC:H}: la copia en \texttt{String} solo vive hasta que pasa el recolector de basura, así que depende del momento.
+  \item \texttt{PR:L}: necesita una cuenta en la computadora con los permisos del usuario que corre el programa.
+  \item \texttt{UI:N}: el usuario no tiene que hacer nada especial.
+  \item \texttt{S:U}: el daño se queda en SecureVault.
+  \item \texttt{C:H}: obtiene contraseñas o la llave compartida del proxy.
+  \item \texttt{I:N}: leer la memoria no cambia nada por sí mismo.
+  \item \texttt{A:N}: el servicio sigue funcionando.
+\end{itemize}}\\ \hline
+Control en SecureVault & \celda{\begin{itemize}
+  \item Contraseñas, códigos y llaves viajan en \texttt{char[]} o \texttt{byte[]} y se borran con \texttt{Arrays.fill} en cuanto se usan; \texttt{Password} falla si se usa después de borrarse (E-15).
+  \item La llave compartida se lee de la variable de entorno \texttt{SV\_PROXY\_PSK} (E-19).
+  \item La base solo guarda el PBKDF2 de cada contraseña, y la contraseña sola no basta para entrar (MFA).
+\end{itemize}}\\ \hline
+Evidencia & \texttt{SecretTest} y \texttt{PasswordTest} prueban el borrado y que no se puede usar un secreto borrado.\\ \hline
+Riesgo residual & Java obliga a pasar por \texttt{String} al leer la variable de entorno, al armar la conexión JDBC y al leer el JSON de la petición, y \texttt{SecretKeySpec} guarda su propia copia de la llave: esas copias no se pueden borrar. El cliente JavaFX todavía no aplica esta regla.\\
+\end{fichacaso}
+
+\section{Protocolo de pruebas}
+\label{sec:protocolo}
+
+El equipo comprueba tres controles de la matriz con el sistema en marcha (E-34): que el tráfico capturado no se puede leer (E-35, V-01), que un cambio a mano en la bitácora se detecta (E-36, V-05) y que el servidor rechaza un token o una firma con un bit alterado (E-37, V-03). Cada prueba indica su objetivo, la configuración, los pasos, el resultado esperado y el obtenido, con capturas de cada consola y de Wireshark. Las capturas se guardan en la carpeta \texttt{capturas} con el nombre que indica cada figura, y la captura de paquetes se entrega como \texttt{E-35-anti-sniffing.pcapng}.
+
+\subsection{Configuración}
+\label{sec:configuracion-pruebas}
+
+Las pruebas usan los usuarios de prueba del script de la base (\texttt{operador1}, \texttt{autorizador1} y \texttt{auditor1}) y la configuración de la Tabla~\ref{tab:configuracion}. Si todo corre en una sola computadora, las direcciones son \texttt{127.0.0.1} y Wireshark captura en el adaptador de \textit{loopback} de Npcap.
+
+\begin{table}[H]
+    \centering
+    \small
+    \caption{Configuración de cada elemento en las pruebas.}
+    \label{tab:configuracion}
+    \begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{2.2cm} >{\raggedright\arraybackslash}p{3.2cm} >{\raggedright\arraybackslash}X}
+        \toprule
+        \rowcolor{azulmarino}\enc{Elemento} & \enc{Computadora} & \enc{Configuración} \\
+        \midrule
+        Core y MySQL & PC 1, \pendiente{IP} & \texttt{server.port} 9443 con TLS; MySQL en \texttt{127.0.0.1:3306} con \texttt{sslMode=REQUIRED} y la cuenta \texttt{securevault\_app}; llaves en variables de entorno. \\ \hline
+        Proxy & PC 2, \pendiente{IP} & \texttt{listen.port} 9500; \texttt{core.host} con la IP de la PC 1 y \texttt{core.port} 9443; 5 peticiones por segundo y 4 conexiones por IP. \\ \hline
+        Cliente & PC 3, \pendiente{IP} & IP y puerto del proxy y su llave pública (\texttt{proxy.cer}). \\ \hline
+        Wireshark & PC 2 & Ve los dos tramos que pasan por el proxy: cliente--proxy (9500) y proxy--Core (9443). \\
+        \bottomrule
+    \end{tabularx}
+\end{table}
+
+\captura{consolas.png}{Consolas del Core (\texttt{TLS server listening on}) y del proxy (\texttt{Listening for clients on}) en marcha.}{fig:consolas}
+
+\prueba{P-01: Anti-sniffing (E-35)}{sec:p01}
+\begin{fichacaso}
+Objetivo & Mostrar que quien captura los paquetes en la red local no puede leer las credenciales ni los datos de una orden.\\ \hline
+Control probado & V-01: cifrado híbrido entre cliente y proxy y TLS entre proxy y Core.\\ \hline
+Herramientas & Wireshark con Npcap, en la computadora del proxy.\\ \hline
+Precondiciones & Core, proxy y cliente en marcha; pasaron 2 minutos desde que arrancó el proxy, que antes rechaza todo como posible repetición.\\ \hline
+Pasos & \celda{\begin{enumerate}
+  \item En Wireshark, capturar en la interfaz de la red local con el filtro de captura \texttt{tcp port 9500 or tcp port 9443}.
+  \item En el cliente, iniciar sesión como \texttt{operador1} y registrar una orden con un beneficiario y un monto fáciles de buscar.
+  \item Detener la captura y guardarla como \texttt{E-35-anti-sniffing.pcapng}.
+  \item Con \textit{Edit} $\rightarrow$ \textit{Find Packet}, buscar como \textit{String} en \textit{Packet bytes} el usuario, la contraseña, el beneficiario y el monto.
+  \item Abrir \textit{Follow} $\rightarrow$ \textit{TCP Stream} de una conexión al puerto 9500 y de una al 9443. Si Wireshark no reconoce el 9443 como TLS, usar \textit{Decode As} $\rightarrow$ TLS.
+\end{enumerate}}\\ \hline
+Resultado esperado & Ninguna búsqueda encuentra nada. En el puerto 9500 solo hay líneas JSON con los campos \texttt{key}, \texttt{iv} y \texttt{data} en Base64; en el 9443, Wireshark muestra registros TLS \textit{Application Data}.\\ \hline
+Resultado obtenido & \pendiente{lo que observó el equipo.}\\
+\end{fichacaso}
+
+\captura{e35-busqueda.png}{P-01: la búsqueda del usuario en los paquetes no encuentra nada.}{fig:e35busqueda}
+\captura{e35-cliente-proxy.png}{P-01: flujo TCP cliente--proxy (puerto 9500).}{fig:e35clienteproxy}
+\captura{e35-proxy-core.png}{P-01: tramo proxy--Core en TLS (puerto 9443).}{fig:e35proxycore}
+
+\prueba{P-02: Integridad de la bitácora (E-36)}{sec:p02}
+\begin{fichacaso}
+Objetivo & Mostrar que si alguien cambia a mano un registro de la bitácora en MySQL, el módulo Auditor muestra la ruptura de la cadena.\\ \hline
+Control probado & V-05: cadena HMAC-SHA256 con ancla y cuenta de la aplicación sin \texttt{UPDATE} sobre la bitácora.\\ \hline
+Herramientas & Cliente de MySQL (consola \texttt{mysql} o Workbench) en la computadora del Core; módulo Auditor del cliente.\\ \hline
+Precondiciones & La bitácora ya tiene registros, por ejemplo los de P-01. Esta prueba va al final: después de una alteración la cadena no se puede reiniciar y cada verificación posterior reporta la misma ruptura.\\ \hline
+Pasos & \celda{\begin{enumerate}
+  \item Como \texttt{auditor1}, verificar la integridad: la cadena debe estar íntegra.
+  \item En MySQL, como \texttt{root}: \texttt{SELECT id, accion, detalle FROM securevault.bitacora\_seguridad ORDER BY id DESC LIMIT 5;} y elegir un \texttt{id} N.
+  \item Con la cuenta \texttt{securevault\_app} (\texttt{mysql -h 127.0.0.1 -u securevault\_app -p}), intentar el cambio del paso siguiente.
+  \item Como \texttt{root}: \texttt{UPDATE securevault.bitacora\_seguridad SET detalle = \textquotesingle{}Registro cambiado a mano\textquotesingle{} WHERE id = N;}
+  \item Como \texttt{auditor1}, verificar otra vez.
+\end{enumerate}}\\ \hline
+Resultado esperado & En el paso 3, MySQL niega el cambio con el error 1142. En el paso 5, el módulo Auditor muestra una alerta con el estado \texttt{ENTRY\_ALTERED} y el registro N, y el Core anota \texttt{BITACORA\_VERIFICADA} con resultado \texttt{FALLO}.\\ \hline
+Resultado obtenido & \pendiente{lo que observó el equipo.}\\
+\end{fichacaso}
+
+\captura{e36-integra.png}{P-02: verificación antes del cambio, con la cadena íntegra.}{fig:e36integra}
+\captura{e36-mysql.png}{P-02: el cambio negado a \texttt{securevault\_app} y hecho como \texttt{root}.}{fig:e36mysql}
+\captura{e36-alerta.png}{P-02: alerta de ruptura de la cadena en el módulo Auditor.}{fig:e36alerta}
+
+\prueba{P-03: No repudio e integridad del token (E-37)}{sec:p03}
+\begin{fichacaso}
+Objetivo & Mostrar que el servidor rechaza de inmediato un token o la firma de una orden con un bit alterado.\\ \hline
+Control probado & V-03: token firmado con HMAC-SHA256 y orden firmada con la llave privada del operador.\\ \hline
+Herramientas & IntelliJ IDEA con el cliente en modo de depuración; cliente de MySQL en la computadora del Core.\\ \hline
+Precondiciones & Sistema en marcha como en P-01.\\ \hline
+Pasos con el token & \celda{\begin{enumerate}
+  \item Iniciar sesión como \texttt{autorizador1}.
+  \item Poner un punto de interrupción en el cliente justo antes de cifrar la petición y pedir las órdenes pendientes.
+  \item En el payload del token (la parte entre los dos puntos), cambiar una \texttt{A} por una \texttt{B}: en Base64 valen 0 y 1, así que difieren en un solo bit.
+  \item Continuar la ejecución.
+\end{enumerate}}\\ \hline
+Pasos con la firma & \celda{\begin{enumerate}
+  \item Como \texttt{operador1}, registrar una orden y anotar su folio.
+  \item En MySQL, como \texttt{root}, invertir el último bit del primer byte de la firma:\newline \texttt{UPDATE securevault.ordenes SET firma\_solicitante = CONCAT(CHAR(ASCII(firma\_solicitante) \^{} 1), SUBSTRING(firma\_solicitante, 2)) WHERE folio = \textquotesingle{}<folio>\textquotesingle{};}
+  \item Como \texttt{autorizador1}, abrir la orden.
+  \item Ejecutar otra vez la misma sentencia, que devuelve la firma original.
+\end{enumerate}}\\ \hline
+Resultado esperado & Con el token, el Core responde con el código 100 sin ejecutar la acción y anota \texttt{SESION\_RECHAZADA}. Con la firma, el Core responde con el código 400 al abrir la orden y anota \texttt{ORDEN\_ALTERADA}; la orden no se puede autorizar.\\ \hline
+Resultado obtenido & \pendiente{lo que observó el equipo.}\\
+\end{fichacaso}
+
+\captura{e37-token.png}{P-03: rechazo del token alterado (código 100).}{fig:e37token}
+\captura{e37-firma.png}{P-03: rechazo de la orden con la firma alterada (código 400).}{fig:e37firma}
+
+\subsection{Resultados y conclusiones}
+\label{sec:resultados}
+
+\begin{table}[H]
+    \centering
+    \small
+    \caption{Resultados de las pruebas.}
+    \label{tab:resultados}
+    \begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{3cm} >{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}p{3.2cm}}
+        \toprule
+        \rowcolor{azulmarino}\enc{Prueba} & \enc{Resultado esperado} & \enc{Obtenido} \\
+        \midrule
+        P-01 Anti-sniffing (E-35) & Ni las credenciales ni la orden aparecen en la captura. & \pendiente{sí o no} \\ \hline
+        P-02 Bitácora (E-36) & El Auditor muestra \texttt{ENTRY\_ALTERED} en el registro cambiado. & \pendiente{sí o no} \\ \hline
+        P-03 Token y firma (E-37) & Código 100 con el token alterado y 400 con la firma alterada. & \pendiente{sí o no} \\
+        \bottomrule
+    \end{tabularx}
+\end{table}
+
+\pendiente{conclusiones del equipo con lo que se observó en las tres pruebas.}
