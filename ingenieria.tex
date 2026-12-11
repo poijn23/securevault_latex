@@ -594,20 +594,24 @@ Flujo normal & \celda{\begin{enumerate}
   \item El auditor abre su pantalla de bitácora.
   \item El cliente envía \texttt{LIST\_AUDIT\_LOG} (ver EX-02).
   \item El Core verifica el token y el rol (ver FA-01).
-  \item El Core lee las últimas 200 filas de la bitácora (ver EX-01).
-  \item El Core responde, por fila, la fecha, el usuario, la IP de origen, la acción, el resultado, el detalle y los hashes anterior y actual.
-  \item El sistema muestra la tabla de la bitácora.
+  \item El Core registra \texttt{BITACORA\_CONSULTADA} con el usuario y el límite de 200 filas (ver EX-01).
+  \item El Core lee las últimas 200 filas de la bitácora, de la más nueva a la más vieja; la primera es la propia consulta (ver FA-02 y EX-01).
+  \item El Core responde, por fila, el número, la fecha, el usuario, la IP de origen (la del proxy), la acción, el resultado, el detalle y los hashes anterior y actual.
+  \item El sistema muestra la tabla de la bitácora como texto, sin presentar los hashes como verificados.
   \item Fin del caso de uso.
 \end{enumerate}}\\ \hline
-Flujos alternos & \celda{\textbf{FA-01 Sesión o rol no válidos.} Si el token venció o fue revocado, el Core responde 100 y registra \texttt{SESION\_RECHAZADA}, y el sistema pide iniciar sesión (CU-01). Si el rol no es \texttt{AUDITOR}, responde 200 y registra \texttt{PERMISO\_DENEGADO}.}\\ \hline
-Excepciones & \celda{\textbf{EX-01 Fallo del servidor.} Si falla la base, el Core responde 500.\par
+Flujos alternos & \celda{\textbf{FA-01 Sesión o rol no válidos.} Si el token no es válido (por ejemplo, venció, fue revocado o la cuenta cambió), el Core responde 100 y registra \texttt{SESION\_RECHAZADA}, y el sistema pide iniciar sesión (CU-01). Si el rol no es \texttt{AUDITOR}, responde 200 y registra \texttt{PERMISO\_DENEGADO}.\par
+\textbf{FA-02 Fila ilegible.} Si una fila no se puede leer en MySQL (por ejemplo, tiene una fecha inválida), el Core la devuelve con \texttt{ILEGIBLE} en la IP, la acción, el resultado y el detalle, junto con sus hashes, y devuelve las demás como siempre. CU-09 la reporta como alterada.}\\ \hline
+Excepciones & \celda{\textbf{EX-01 Fallo del servidor.} Si falla la base o el Core no puede registrar \texttt{BITACORA\_CONSULTADA}, responde 500 y no devuelve ninguna fila.\par
 \textbf{EX-02 Sin respuesta o sin conexión.} El cliente no reenvía la petición y avisa que no se pudo enviar.}\\ \hline
 Postcondiciones & \celda{\begin{itemize}
-  \item \textbf{POST-01} La bitácora no cambia.
+  \item \textbf{POST-01} La bitácora tiene una fila \texttt{BITACORA\_CONSULTADA} por cada consulta.
+  \item \textbf{POST-02} Ninguna otra fila de la bitácora cambia.
 \end{itemize}}\\ \hline
 Reglas de negocio & \celda{\begin{itemize}
   \item \textbf{RN-01} La cuenta de la aplicación solo tiene \texttt{SELECT} e \texttt{INSERT} sobre la bitácora: nadie la modifica desde el sistema (E-29).
   \item \textbf{RN-02} Consultar no verifica la cadena; eso lo hace CU-09.
+  \item \textbf{RN-03} Solo se ven las 200 filas más nuevas; no hay paginación.
 \end{itemize}}\\
 \end{fichacaso}
 
