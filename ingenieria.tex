@@ -131,12 +131,12 @@
 
 SecureVault emite, valida y autoriza órdenes de transferencia. El operador registra una orden y la firma con su llave privada; el autorizador la revisa y la aprueba o rechaza con un segundo factor y su propia firma; el auditor consulta la bitácora y verifica que ni la bitácora ni las órdenes guardadas se hayan alterado. Ningún componente confía en otro sin una verificación criptográfica en cada mensaje \parencite{gomez2026proyecto}.
 
-El documento tiene dos partes. La primera, de ingeniería, describe el sistema desde el punto de vista de sus usuarios (casos de uso, secciones~\ref{sec:actores} a~\ref{sec:descripcion}) y la interacción entre sus componentes (diagramas de secuencia, debajo de la descripción de cada caso), con la notación de UML \parencite{omg2017uml}; los diagramas están hechos en Enterprise Architect. La segunda, de seguridad, analiza seis debilidades propias de Java, los \textit{sockets} y MySQL, y cómo las controla SecureVault (sección~\ref{sec:matriz}). Los nombres de acciones, campos y códigos de error son los del protocolo del Core, para que cada caso se pueda comprobar contra el código. Los identificadores \texttt{E-NN} remiten a los requisitos del proyecto.
+El documento tiene dos partes. La primera, de ingeniería, describe el sistema desde el punto de vista de sus usuarios (casos de uso, secciones~\ref{sec:actores} a~\ref{sec:descripcion}) y la interacción entre sus componentes (diagramas de secuencia, debajo de la descripción de cada caso), con la notación de UML \parencite{omg2017uml}; los diagramas están hechos en Enterprise Architect. La segunda, de seguridad, analiza seis debilidades propias de Java, los \textit{sockets} y MySQL, y cómo las controla SecureVault (sección~\ref{sec:matriz}). Los nombres de acciones, campos y códigos de error son los del protocolo del Core, para que cada caso se pueda comprobar contra el código. Los pasos del cliente siguen su diseño y no el cliente actual (sección~\ref{sec:convenciones}). Los identificadores \texttt{E-NN} remiten a los requisitos del proyecto.
 
 \subsection{Arquitectura}
 \label{sec:arquitectura}
 
-El sistema tiene cuatro capas aisladas que solo se comunican por \textit{sockets} TCP y JDBC (Figura~\ref{fig:arquitectura}). El cliente solo conoce la dirección del proxy: nunca se conecta al Core ni a MySQL (E-08, E-09). La Tabla~\ref{tab:canales} resume cómo se protege cada tramo.
+El sistema tiene cuatro capas aisladas que solo se comunican por \textit{sockets} TCP y JDBC (Figura~\ref{fig:arquitectura}). El cliente solo conoce la dirección del proxy: nunca se conecta al Core ni a MySQL (E-08, E-09). El Core y MySQL corren en la misma computadora: MySQL solo escucha en \texttt{127.0.0.1} y la cuenta \texttt{securevault\_app} solo entra desde esa dirección. El cliente y el proxy pueden estar en otras computadoras de la red local. La Tabla~\ref{tab:canales} resume cómo se protege cada tramo.
 
 \begin{figure}[H]
     \centering
@@ -232,7 +232,9 @@ La Figura~\ref{fig:casosUso} muestra los casos de uso (E-30). Todos, salvo CU-03
 
 Cada caso sigue la misma ficha: actores, prioridad, descripción, disparador, precondiciones (PRE), flujo normal, flujos alternos (FA), excepciones (EX), postcondiciones (POST) y reglas de negocio (RN). Los identificadores son propios de cada caso. La prioridad sigue el método MoSCoW: todos los casos son \textit{Must} porque los pide el proyecto, y entre paréntesis van los requisitos que cubren. CU-01, CU-04, CU-06, CU-07 y CU-09 llevan debajo de su ficha su diagrama de secuencia (E-32), con el flujo normal, los flujos alternos y las excepciones. En los diagramas, las flechas sólidas son mensajes y las punteadas, respuestas. Los recuadros son fragmentos combinados \parencite{omg2017uml}: \texttt{alt} elige una sola de sus opciones, \texttt{opt} ocurre solo si se cumple su condición, \texttt{loop} se repite y \texttt{break} ocurre en lugar del resto del diagrama o del fragmento que lo contiene. La condición de cada opción va entre corchetes y nombra el FA o la EX de la ficha que representa.
 
-Cada caso con acción del Core se ejecuta con una petición del cliente que pasa por el proxy (SD-1, sección~\ref{sec:sd1}). La petición es una línea JSON con el campo \texttt{action} y sus datos; todas, salvo \texttt{LOGIN}, llevan el \texttt{token} de la sesión. La respuesta correcta trae \texttt{status} y los datos de la acción; un error trae solo una categoría y un folio de rastreo (\texttt{traceId}):
+Lo que hacen el proxy, el Core y MySQL en cada caso sigue el código. Los pasos del cliente, en cambio, siguen su diseño: el cliente JavaFX todavía no se conecta al proxy. Usa un inicio de sesión de demostración, sin token ni cifrado; firma una orden con un solo documento y no envía \texttt{CREATE\_ORDER}; y las pantallas del autorizador y del auditor no envían peticiones. Los diagramas muestran el cliente como debe quedar.
+
+Cada caso con acción del Core se ejecuta con una petición del cliente que pasa por el proxy (SD-1, sección~\ref{sec:sd1}). La petición es una línea JSON con el campo \texttt{action} y sus datos; todas, salvo \texttt{LOGIN} y \texttt{PING}, llevan el \texttt{token} de la sesión. El Core revisa primero el sobre del proxy; después, la acción, el token y el rol; y al final, los datos de la acción. La respuesta correcta trae \texttt{status} y los datos de la acción; un error trae solo una categoría y un folio de rastreo (\texttt{traceId}):
 
 \needspace{4\baselineskip}
 \begin{verbatim}
@@ -243,6 +245,8 @@ Cada caso con acción del Core se ejecuta con una petición del cliente que pasa
 
 La causa exacta de un error solo queda en el registro del Core y en la bitácora, junto al mismo folio, para no revelar a un atacante qué falló \parencite{owasp2026errores}. El cliente traduce la categoría (Tabla~\ref{tab:codigos}) a un mensaje y muestra el folio.
 
+Todo rechazo deja una fila en la bitácora: \texttt{SESION\_RECHAZADA} si el token no es válido (falta, está mal formado, su firma no coincide, venció, fue revocado o la cuenta cambió de rol o se desactivó); \texttt{PERMISO\_DENEGADO} si el rol no corresponde a la acción; la acción propia del caso cuando la tiene, como \texttt{ORDEN\_RECHAZADA} o \texttt{DICTAMEN\_RECHAZADO}; y \texttt{PETICION\_RECHAZADA} en los demás casos, incluidos los errores 500. Si el Core no puede escribir esa fila, responde 500 y cierra la conexión. La IP que anota la bitácora es la del proxy, no la del cliente.
+
 \begin{table}[H]
     \centering
     \small
@@ -252,11 +256,11 @@ La causa exacta de un error solo queda en el registro del Core y en la bitácora
         \toprule
         \rowcolor{azulmarino}\enc{Código} & \enc{Categoría} & \enc{Cuándo} \\
         \midrule
-        100 & Autenticación & Credenciales o código TOTP incorrectos; token inválido, vencido o revocado. \\ \hline
-        200 & Permiso & La acción no corresponde al rol del token. \\ \hline
-        300 & Entrada inválida & Un campo no cumple su regla; folio repetido o inexistente. \\ \hline
-        400 & Integridad & HMAC del proxy, firma de una orden u orden alterada. El Core cierra la conexión. \\ \hline
-        500 & Interno & Falla de la base, del cifrado o de la bitácora, o servidor saturado. \\
+        100 & Autenticación & Credenciales o código TOTP incorrectos, o \texttt{LOGIN} mal formado; token no válido, vencido o revocado, o cuenta que cambió; código TOTP no aceptado al decidir una orden. \\ \hline
+        200 & Permiso & La acción no corresponde al rol del token, o el autorizador quiere decidir una orden propia. \\ \hline
+        300 & Entrada inválida & Falta la acción o no existe; un campo no cumple su regla; folio repetido o inexistente; orden que ya no está \texttt{PENDIENTE}; \texttt{decidedAt} fuera del margen. \\ \hline
+        400 & Integridad & HMAC, reloj o \textit{nonce} del sobre del proxy; firma de una orden o de un dictamen; orden alterada. El Core cierra su conexión con el proxy, y el proxy entrega el error al cliente. \\ \hline
+        500 & Interno & Falla de la base, del cifrado o de la bitácora; servidor saturado; usuario sin llave pública. \\
         \bottomrule
     \end{tabularx}
 \end{table}
@@ -265,7 +269,7 @@ La causa exacta de un error solo queda en el registro del Core y en la bitácora
 \subsection{Petición a través del proxy}
 \label{sec:sd1}
 
-El cliente cifra cada petición con una llave nueva y el proxy la reenvía al Core en un sobre firmado (Figura~\ref{fig:sd1}). Si el cliente excede un límite o el proxy no puede abrir la trama, el proxy responde un error en claro, sin datos, y cierra la conexión (\texttt{break}). El primer \texttt{alt} separa los mensajes viejos o con un nonce repetido, que el proxy rechaza sin llegar al Core; el segundo separa lo que pasa en el Core: la respuesta de la acción, un error 400 con el que cierra la conexión si el sobre no es válido, o un error 500 que pone el proxy si el Core no responde. En los diagramas de cada caso, cada mensaje del cliente al proxy va cifrado como en SD-1 y el proxy lo reenvía al Core con su HMAC.
+El cliente cifra cada petición con una llave nueva y el proxy la reenvía al Core en un sobre firmado (Figura~\ref{fig:sd1}). Si el cliente excede un límite o el proxy no puede abrir la trama, el proxy responde un error en claro, sin datos, y cierra la conexión (\texttt{break}). El primer \texttt{alt} separa los mensajes viejos, anteriores al arranque del proxy o con un \textit{nonce} mal formado o repetido, que el proxy rechaza con un error 400 sin llegar al Core (500 si ya no le caben más \textit{nonces}). El segundo separa lo que pasa en el Core, que revisa el \textit{Access Key ID} y el HMAC del sobre y después el \textit{nonce} y su ventana de 30 segundos: la respuesta de la acción; un error 400 con el que registra \texttt{PETICION\_RECHAZADA} y cierra su conexión con el proxy si el sobre no es válido; o un error 500 que pone el proxy si el Core no responde. En los diagramas de cada caso, cada mensaje del cliente al proxy va cifrado como en SD-1 y el proxy lo reenvía al Core con su HMAC.
 
 \begin{figure}[H]
     \centering
@@ -293,14 +297,15 @@ Flujo normal & \celda{\begin{enumerate}
   \item El usuario escribe el código de 6 dígitos de su aplicación autenticadora y selecciona «Verificar código» (ver FA-03).
   \item El cliente envía \texttt{LOGIN} con el usuario, la contraseña y el código, y borra la contraseña de la memoria (ver EX-02).
   \item El Core verifica que la cuenta esté activa y sin bloqueo, la contraseña y el código TOTP (ver FA-01 y FA-02).
-  \item El Core reinicia los intentos fallidos, emite un token firmado que vence en 15 minutos y registra \texttt{INICIO\_SESION} en la bitácora (ver EX-01).
+  \item El Core marca el paso TOTP como usado, reinicia los intentos fallidos, emite un token firmado que vence en 15 minutos y registra \texttt{INICIO\_SESION} en la bitácora (ver EX-01).
+  \item El Core responde el usuario, el rol, el token y su vencimiento.
   \item El sistema guarda el token en memoria y abre la pantalla del rol del usuario.
   \item Fin del caso de uso.
 \end{enumerate}}\\ \hline
-Flujos alternos & \celda{\textbf{FA-01 Credenciales incorrectas.} Si el usuario no existe o está inactivo, o la contraseña o el código son incorrectos o el código ya se usó, el Core responde 100, cuenta el intento fallido y registra \texttt{INICIO\_SESION\_FALLIDO} con la razón. El sistema muestra un mensaje genérico. Continúa en el paso 2.\par
-\textbf{FA-02 Cuenta bloqueada.} Al quinto fallo, el Core bloquea la cuenta y registra \texttt{CUENTA\_BLOQUEADA}. Mientras dure el bloqueo, responde 100 aun con credenciales correctas. Continúa en el paso 2 cuando termine el bloqueo.\par
+Flujos alternos & \celda{\textbf{FA-01 Credenciales incorrectas.} Si el usuario no existe o está inactivo, la contraseña o el código son incorrectos, el código ya se usó o a la petición le falta un campo, el Core responde 100 y registra \texttt{INICIO\_SESION\_FALLIDO} con la razón. Solo cuenta el intento fallido cuando la cuenta existe, está activa y sin bloqueo, y falló la contraseña o el código. El sistema muestra un mensaje genérico. Continúa en el paso 2.\par
+\textbf{FA-02 Cuenta bloqueada.} Al quinto fallo, el Core bloquea la cuenta y registra \texttt{CUENTA\_BLOQUEADA}. Mientras dure el bloqueo, responde 100 aun con credenciales correctas y registra \texttt{INICIO\_SESION\_FALLIDO}, sin contar el intento. Continúa en el paso 2 cuando termine el bloqueo.\par
 \textbf{FA-03 Cancelar.} El usuario selecciona «Cancelar»: el sistema borra el código y regresa al paso 1.}\\ \hline
-Excepciones & \celda{\textbf{EX-01 Fallo del servidor.} Si falla la base o la bitácora, o el servidor está saturado calculando contraseñas, el Core responde 500 sin contar el intento. El sistema muestra el folio del error.\par
+Excepciones & \celda{\textbf{EX-01 Fallo del servidor.} Si falla la base o la bitácora, o el servidor está saturado calculando contraseñas, el Core responde 500 sin contar el intento y registra \texttt{PETICION\_RECHAZADA}. Si solo falla el registro del inicio correcto, el código ya quedó gastado y los intentos, reiniciados. El sistema muestra el folio del error.\par
 \textbf{EX-02 Sin respuesta o sin conexión.} El cliente no reenvía la petición y avisa que no se pudo enviar. Un error en claro del proxy se trata igual.}\\ \hline
 Postcondiciones & \celda{\begin{itemize}
   \item \textbf{POST-01} El cliente tiene un token con el usuario y su rol, válido por 15 minutos.
@@ -311,13 +316,13 @@ Reglas de negocio & \celda{\begin{itemize}
   \item \textbf{RN-01} La respuesta es la misma para cualquier causa de fallo, para no revelar qué usuarios existen \parencite{owasp2026autenticacion}.
   \item \textbf{RN-02} La contraseña se verifica con PBKDF2-HMAC-SHA256 de 600\,000 iteraciones, aunque el usuario no exista.
   \item \textbf{RN-03} El código TOTP usa pasos de 30 segundos, acepta un paso antes o después y no se puede usar dos veces \parencite{mraihi2011totp}. Una contraseña incorrecta no gasta el código.
-  \item \textbf{RN-04} Después de 5 fallos, la cuenta se bloquea 1, 2, 4 y 8 minutos, y después 15 minutos por fallo.
-  \item \textbf{RN-05} El token lleva el usuario, el rol, un identificador único (\texttt{jti}) y su vencimiento, firmados con HMAC-SHA256 \parencite{jones2015jwt}.
+  \item \textbf{RN-04} Al quinto fallo, la cuenta se bloquea 1 minuto. Los fallos no se reinician al terminar el bloqueo: cada fallo siguiente la vuelve a bloquear 2, 4 y 8 minutos, y después 15. Solo un inicio de sesión correcto los reinicia.
+  \item \textbf{RN-05} El token lleva el identificador y el nombre del usuario, el rol, un identificador único (\texttt{jti}), la fecha de emisión y su vencimiento, firmados con HMAC-SHA256 \parencite{jones2015jwt}.
 \end{itemize}}\\
 \end{fichacaso}
 
 \begin{figure}[H]
-    La Figura~\ref{fig:sd2} muestra CU-01 con sus flujos alternos. El cliente junta la contraseña y el código TOTP en una sola petición \texttt{LOGIN}, así que el Core verifica los dos factores en el mismo paso. El \texttt{alt} del Core separa el inicio correcto, las credenciales incorrectas o la cuenta bloqueada (FA-01 y FA-02) y el fallo del servidor (EX-01). Si las credenciales son correctas, el \texttt{UPDATE} guarda el paso TOTP usado, para que el código no sirva dos veces; si no, el intento solo se cuenta cuando la cuenta está activa y sin bloqueo (\texttt{opt}). El último \texttt{alt} decide qué ve el usuario.\par\medskip
+    La Figura~\ref{fig:sd2} muestra CU-01 con sus flujos alternos. El cliente junta la contraseña y el código TOTP en una sola petición \texttt{LOGIN}; el Core solo revisa el código si la contraseña coincide. El \texttt{alt} del Core separa el inicio correcto, las credenciales incorrectas o la cuenta bloqueada (FA-01 y FA-02) y el fallo del servidor (EX-01). Si las credenciales son correctas, el \texttt{UPDATE} guarda el paso TOTP usado, para que el código no sirva dos veces; si no, solo se cuenta el intento de una cuenta activa y sin bloqueo (\texttt{opt}). El último \texttt{alt} decide qué ve el usuario.\par\medskip
     \centering
     \includegraphics[width=\textwidth,height=0.82\textheight,keepaspectratio]{ea/sd-2.png}
     \caption{SD-2: iniciar sesión con contraseña y código TOTP (CU-01).}
@@ -337,12 +342,12 @@ Flujo normal & \celda{\begin{enumerate}
   \item El usuario selecciona «Cerrar sesión».
   \item El cliente envía \texttt{LOGOUT} con el token (ver EX-02).
   \item El Core verifica el token (ver FA-01).
-  \item El Core guarda el identificador del token (\texttt{jti}) en la lista de tokens revocados y registra \texttt{CIERRE\_SESION} (ver EX-01).
+  \item El Core guarda el identificador del token (\texttt{jti}) en la lista de tokens revocados, registra \texttt{CIERRE\_SESION} y responde \texttt{LOGGED\_OUT} (ver EX-01).
   \item El sistema descarta el token y muestra la pantalla de inicio de sesión.
   \item Fin del caso de uso.
 \end{enumerate}}\\ \hline
 Flujos alternos & \celda{\textbf{FA-01 Token no válido.} Si el token venció o ya estaba revocado, el Core responde 100 y registra \texttt{SESION\_RECHAZADA}. Continúa en el paso 5.}\\ \hline
-Excepciones & \celda{\textbf{EX-01 Fallo del servidor.} Si falla la base o la bitácora, el Core responde 500. Continúa en el paso 5.\par
+Excepciones & \celda{\textbf{EX-01 Fallo del servidor.} Si falla la base o la bitácora, el Core responde 500 y registra \texttt{PETICION\_RECHAZADA}. Si solo falló la bitácora, el token ya quedó revocado. Continúa en el paso 5.\par
 \textbf{EX-02 Sin respuesta o sin conexión.} El sistema avisa que no se pudo confirmar el cierre. Continúa en el paso 5; el token vence solo a los 15 minutos.}\\ \hline
 Postcondiciones & \celda{\begin{itemize}
   \item \textbf{POST-01} El token queda revocado y el Core lo rechaza aunque no haya vencido.
@@ -374,7 +379,7 @@ Flujo normal & \celda{\begin{enumerate}
   \item La carga muestra \texttt{llave\_cargada = 1} por cada usuario.
   \item Fin del caso de uso.
 \end{enumerate}}\\ \hline
-Flujos alternos & \celda{\textbf{FA-01 Certificado rechazado.} Si un certificado está vencido, no está firmado por su propia llave, su \texttt{CN} no coincide con el nombre del archivo o la llave no es RSA de 2048 a 4096 bits con exponente impar de al menos 65\,537, el programa no escribe nada. Continúa en el paso 1.\par
+Flujos alternos & \celda{\textbf{FA-01 Certificado rechazado.} Si un certificado está vencido, no está firmado por su propia llave, su \texttt{CN} no coincide con el nombre del archivo o la llave no es RSA de 2048 a 4096 bits con exponente impar de al menos 65\,537, el programa no escribe nada. Tampoco escribe si un archivo no termina en \texttt{.cer} o un usuario aparece dos veces. Continúa en el paso 1.\par
 \textbf{FA-02 El usuario ya tiene llave.} La carga muestra \texttt{llave\_cargada = 0} y no reemplaza la llave. Para cambiarla se recarga la base.}\\ \hline
 Excepciones & \celda{\textbf{EX-01 El archivo ya existe.} El programa no sobrescribe \texttt{llaves-usuarios.sql}. El administrador lo borra y regresa al paso 4.}\\ \hline
 Postcondiciones & \celda{\begin{itemize}
@@ -404,19 +409,19 @@ Flujo normal & \celda{\begin{enumerate}
   \item El sistema valida los campos con las mismas reglas del Core y muestra la huella SHA-256 de cada documento (ver FA-01).
   \item El operador selecciona «Firmar y enviar orden» y escribe la contraseña de su almacén de llaves (ver FA-02).
   \item El sistema genera el folio y firma la orden con SHA256withRSA y su llave privada.
-  \item El cliente envía \texttt{CREATE\_ORDER} con los datos, los documentos y la firma (ver EX-02).
+  \item El cliente envía \texttt{CREATE\_ORDER} con el folio, el monto, el beneficiario, la descripción, los documentos (nombre y contenido en Base64) y la firma (\texttt{requesterSignature}) (ver EX-02).
   \item El Core verifica el token y el rol (ver FA-03) y valida cada campo (ver FA-04).
-  \item El Core verifica la firma con la llave pública del operador (ver FA-05).
-  \item En una sola transacción, el Core cifra los campos y los documentos, guarda la orden como \texttt{PENDIENTE} con la fecha de su reloj y registra \texttt{ORDEN\_CREADA} (ver EX-01).
-  \item El sistema muestra el folio de la orden creada.
+  \item El Core cifra con AES-256-GCM el monto, el beneficiario, la descripción y cada documento con su nombre (ver EX-01).
+  \item En una sola transacción, el Core vuelve a revisar la cuenta del operador, lee su llave pública y verifica la firma (ver FA-03, FA-05 y EX-01); guarda la orden como \texttt{PENDIENTE} con la fecha de su reloj y registra \texttt{ORDEN\_CREADA} (ver FA-04 y EX-01).
+  \item El Core responde \texttt{ORDER\_CREATED} con el folio, y el sistema lo muestra.
   \item Fin del caso de uso.
 \end{enumerate}}\\ \hline
 Flujos alternos & \celda{\textbf{FA-01 Campo no válido.} El sistema marca el campo y no envía la orden. Continúa en el paso 2.\par
 \textbf{FA-02 Llave no disponible.} Si el almacén no existe o la contraseña es incorrecta, el sistema no firma la orden. Continúa en el paso 4.\par
-\textbf{FA-03 Sesión o rol no válidos.} Si el token venció o fue revocado, el Core responde 100 y registra \texttt{SESION\_RECHAZADA}, y el sistema pide iniciar sesión (CU-01). Si el rol no es \texttt{OPERADOR}, responde 200 y registra \texttt{PERMISO\_DENEGADO}.\par
-\textbf{FA-04 Orden no válida.} Si un campo no cumple su regla o el folio ya existe, el Core responde 300. Continúa en el paso 2.\par
-\textbf{FA-05 Firma no válida.} El Core responde 400, registra \texttt{ORDEN\_RECHAZADA}, cierra la conexión y no guarda nada.}\\ \hline
-Excepciones & \celda{\textbf{EX-01 Fallo del servidor.} Si el operador no tiene llave pública o falla la base o la bitácora, el Core responde 500 y revierte la transacción: la orden no queda guardada.\par
+\textbf{FA-03 Sesión o rol no válidos.} Si el token no es válido (por ejemplo, venció, fue revocado o la cuenta cambió), el Core responde 100 y registra \texttt{SESION\_RECHAZADA}, y el sistema pide iniciar sesión (CU-01). Si el rol no es \texttt{OPERADOR}, responde 200 y registra \texttt{PERMISO\_DENEGADO}. Si dentro de la transacción el token resulta revocado o la cuenta cambió, el Core la revierte y responde 100.\par
+\textbf{FA-04 Orden no válida.} Si un campo no cumple su regla, el Core responde 300 y registra \texttt{PETICION\_RECHAZADA}. Si el folio ya existe, revierte la transacción, responde 300 y registra \texttt{ORDEN\_RECHAZADA}. Continúa en el paso 2.\par
+\textbf{FA-05 Firma no válida.} El Core revierte la transacción, responde 400, registra \texttt{ORDEN\_RECHAZADA} y cierra la conexión: no guarda nada.}\\ \hline
+Excepciones & \celda{\textbf{EX-01 Fallo del servidor.} Si el operador no tiene llave pública, el Core responde 500 y registra \texttt{ORDEN\_RECHAZADA}; si falla el cifrado, la base o la bitácora, responde 500 y registra \texttt{PETICION\_RECHAZADA}. En los dos casos revierte la transacción: la orden no queda guardada.\par
 \textbf{EX-02 Sin respuesta o sin conexión.} El cliente no reenvía la orden y avisa que no se pudo enviar. Un error en claro del proxy se trata igual.}\\ \hline
 Postcondiciones & \celda{\begin{itemize}
   \item \textbf{POST-01} La orden queda \texttt{PENDIENTE}, con el monto, el beneficiario, la descripción y los documentos cifrados con AES-256-GCM, y con la firma del operador.
@@ -426,7 +431,7 @@ Postcondiciones & \celda{\begin{itemize}
 Reglas de negocio & \celda{\begin{itemize}
   \item \textbf{RN-01} El operador firma en UTF-8 el texto\\ \texttt{folio|monto|beneficiario|descripcion|hash1[|hash2|hash3]}\\ con el monto a 2 decimales, un SHA-256 por documento y el beneficiario y la descripción normalizados a NFC, con \texttt{\textbackslash r\textbackslash n} cambiado por \texttt{\textbackslash n} \parencite{moriarty2016pkcs1}.
   \item \textbf{RN-02} El monto tiene hasta 8 enteros y 2 decimales y es mayor que cero.
-  \item \textbf{RN-03} Una orden lleva de 1 a 3 documentos PDF, PNG o JPEG, 2~MiB entre todos.
+  \item \textbf{RN-03} Una orden lleva de 1 a 3 documentos PDF, PNG o JPEG, no vacíos y con nombres distintos, 2~MiB entre todos. El Core reconoce el tipo por los primeros bytes del contenido.
   \item \textbf{RN-04} Ningún campo admite el carácter \texttt{|}.
   \item \textbf{RN-05} El folio es un UUID en minúsculas y solo se acepta una vez.
   \item \textbf{RN-06} La fecha la pone el Core. Ni la fecha ni los nombres de los documentos van firmados.
@@ -434,7 +439,7 @@ Reglas de negocio & \celda{\begin{itemize}
 \end{fichacaso}
 
 \begin{figure}[H]
-    La Figura~\ref{fig:sd3} muestra CU-04 con sus flujos alternos. El cliente calcula el SHA-256 de cada documento (\texttt{loop}) y no envía nada si un campo no es válido o la llave no está disponible (FA-01 y FA-02). La orden se firma en el cliente: el Core no ve la llave privada, solo verifica la firma con la llave pública guardada en la base. Si la firma es válida, cifra los campos y los documentos con AES-GCM y guarda la orden y su registro \texttt{ORDEN\_CREADA} en una sola transacción; si no, registra \texttt{ORDEN\_RECHAZADA} y cierra la conexión (FA-05).\par\medskip
+    La Figura~\ref{fig:sd3} muestra CU-04 con sus flujos alternos. El cliente calcula el SHA-256 de cada documento (\texttt{loop}) y no envía nada si un campo no es válido o la llave no está disponible (FA-01 y FA-02). La orden se firma en el cliente: el Core no ve la llave privada. Cifra los campos y los documentos con AES-256-GCM y, en una sola transacción, vuelve a leer la cuenta y su llave pública, verifica la firma y guarda la orden con su registro \texttt{ORDEN\_CREADA}. Si algo falla, revierte la transacción y registra el rechazo (FA-03 a FA-05 y EX-01).\par\medskip
     \centering
     \includegraphics[width=\textwidth,height=0.82\textheight,keepaspectratio]{ea/sd-3.png}
     \caption{SD-3: registrar una orden firmada (CU-04).}
@@ -459,8 +464,8 @@ Flujo normal & \celda{\begin{enumerate}
   \item El sistema muestra la lista, de la orden más antigua a la más nueva.
   \item Fin del caso de uso.
 \end{enumerate}}\\ \hline
-Flujos alternos & \celda{\textbf{FA-01 Sesión o rol no válidos.} Si el token venció o fue revocado, el Core responde 100 y registra \texttt{SESION\_RECHAZADA}, y el sistema pide iniciar sesión (CU-01). Si el rol no es \texttt{AUTORIZADOR}, responde 200 y registra \texttt{PERMISO\_DENEGADO}.\par
-\textbf{FA-02 Orden alterada.} Si el resumen de una orden no pasa la revisión (folio o solicitante inválido, o monto que no se descifra o no está normalizado), el Core la omite, registra \texttt{ORDEN\_ALTERADA} con el folio y la causa, y lista las demás.}\\ \hline
+Flujos alternos & \celda{\textbf{FA-01 Sesión o rol no válidos.} Si el token no es válido (por ejemplo, venció, fue revocado o la cuenta cambió), el Core responde 100 y registra \texttt{SESION\_RECHAZADA}, y el sistema pide iniciar sesión (CU-01). Si el rol no es \texttt{AUTORIZADOR}, responde 200 y registra \texttt{PERMISO\_DENEGADO}.\par
+\textbf{FA-02 Orden alterada.} Si el resumen de una orden no pasa la revisión (folio o solicitante inválido, o monto que no se descifra o no está normalizado), el Core la omite, registra \texttt{ORDEN\_ALTERADA} con el folio (en Base64 si no es un UUID) y la causa, y lista las demás.}\\ \hline
 Excepciones & \celda{\textbf{EX-01 Fallo del servidor.} Si falla la base, el descifrado o la bitácora, el Core responde 500.\par
 \textbf{EX-02 Sin respuesta o sin conexión.} El cliente no reenvía la petición y avisa que no se pudo enviar.}\\ \hline
 Postcondiciones & \celda{\begin{itemize}
@@ -487,18 +492,18 @@ Precondiciones & \celda{\begin{itemize}
 Flujo normal & \celda{\begin{enumerate}
   \item El autorizador selecciona una orden.
   \item El cliente envía \texttt{GET\_ORDER} con el folio (ver EX-02).
-  \item El Core verifica el token y el rol (ver FA-01) y el folio (ver FA-02).
-  \item El Core descifra cada campo y cada documento, recalcula el SHA-256 de cada documento y verifica la firma del operador con su llave pública (ver FA-03 y EX-01).
+  \item El Core verifica el token y el rol (ver FA-01) y el formato del folio (ver FA-02).
+  \item El Core busca la orden (ver FA-02), descifra cada campo y cada documento, recalcula el SHA-256 de cada documento y verifica la firma del operador con su llave pública (ver FA-03 y EX-01).
   \item El Core responde la orden, su estado, los documentos con su nombre, hash y contenido, la firma del operador y su llave pública.
   \item El sistema verifica otra vez la firma con esa llave pública (ver FA-04).
   \item El sistema muestra la orden, sus documentos y el resultado de la verificación.
   \item Fin del caso de uso.
 \end{enumerate}}\\ \hline
-Flujos alternos & \celda{\textbf{FA-01 Sesión o rol no válidos.} Si el token venció o fue revocado, el Core responde 100 y registra \texttt{SESION\_RECHAZADA}, y el sistema pide iniciar sesión (CU-01). Si el rol no es \texttt{AUTORIZADOR}, responde 200 y registra \texttt{PERMISO\_DENEGADO}.\par
-\textbf{FA-02 Folio no válido.} Si el folio no es un UUID en minúsculas o no existe, el Core responde 300. Continúa en el paso 1.\par
-\textbf{FA-03 Orden alterada.} Si un campo no se descifra, un documento falta o no coincide con su hash, o la firma no se verifica, el Core responde 400, registra \texttt{ORDEN\_ALTERADA} y cierra la conexión. El sistema avisa que la orden fue alterada.\par
+Flujos alternos & \celda{\textbf{FA-01 Sesión o rol no válidos.} Si el token no es válido (por ejemplo, venció, fue revocado o la cuenta cambió), el Core responde 100 y registra \texttt{SESION\_RECHAZADA}, y el sistema pide iniciar sesión (CU-01). Si el rol no es \texttt{AUTORIZADOR}, responde 200 y registra \texttt{PERMISO\_DENEGADO}.\par
+\textbf{FA-02 Folio no válido.} Si el folio no es un UUID en minúsculas o no hay una orden con ese folio, el Core responde 300 y registra \texttt{PETICION\_RECHAZADA}. Continúa en el paso 1.\par
+\textbf{FA-03 Orden alterada.} Si un campo no se descifra o no está en su forma normalizada, el estado no es válido, falta un documento o no coincide con su hash, el operador ya no tiene una llave legible o la firma no se verifica, el Core responde 400, registra \texttt{ORDEN\_ALTERADA} y cierra la conexión. El sistema avisa que la orden fue alterada.\par
 \textbf{FA-04 Firma no válida en el cliente.} El sistema avisa que la firma no se verifica y no permite decidir sobre la orden.}\\ \hline
-Excepciones & \celda{\textbf{EX-01 Fallo del servidor.} Si falla la base o el descifrado, el Core responde 500.\par
+Excepciones & \celda{\textbf{EX-01 Fallo del servidor.} Si falla la base o el descifrado, el Core responde 500 y registra \texttt{PETICION\_RECHAZADA}. Si no puede registrar \texttt{ORDEN\_ALTERADA}, responde 500 y cierra la conexión.\par
 \textbf{EX-02 Sin respuesta o sin conexión.} El cliente no reenvía la petición y avisa que no se pudo enviar.}\\ \hline
 Postcondiciones & \celda{\begin{itemize}
   \item \textbf{POST-01} Ninguna orden cambia.
@@ -512,7 +517,7 @@ Reglas de negocio & \celda{\begin{itemize}
 \end{fichacaso}
 
 \begin{figure}[H]
-    La Figura~\ref{fig:sd4} muestra CU-06 con sus flujos alternos. El Core descifra cada campo y cada documento y recalcula su SHA-256 (\texttt{loop}) antes de verificar la firma del operador. Si algo no coincide, responde 400, registra \texttt{ORDEN\_ALTERADA} y cierra la conexión (FA-03). El cliente vuelve a verificar la firma con la llave pública que recibe y, si no se verifica, avisa y no deja decidir sobre la orden (FA-04).\par\medskip
+    La Figura~\ref{fig:sd4} muestra CU-06 con sus flujos alternos. El formato del folio se revisa antes de leer la base; que exista la orden, después (FA-02). El Core descifra cada campo y cada documento y recalcula su SHA-256 (\texttt{loop}) antes de verificar la firma del operador. Si algo no coincide, responde 400, registra \texttt{ORDEN\_ALTERADA} y cierra la conexión (FA-03). El cliente vuelve a verificar la firma con la llave pública que recibe y, si no se verifica, avisa y no deja decidir sobre la orden (FA-04).\par\medskip
     \centering
     \includegraphics[width=\textwidth,height=0.82\textheight,keepaspectratio]{ea/sd-4.png}
     \caption{SD-4: revisar una orden y su firma (CU-06).}
