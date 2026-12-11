@@ -95,21 +95,22 @@ SECUENCIAS = [
          S(1, "límites por IP y tamaño; abre la trama"),
          F("break", 0, 1, ("excede un límite o la trama no se abre", [
              R(1, 0, "error en claro (300, 400 o 500); cierra la conexión")])),
-         S(1, "reloj ±120 s y nonce"),
+         S(1, "nonce, reloj ±120 s, reinicio y repetición"),
          F("alt", 1, 2,
            ("mensaje reciente y nonce nuevo", [
-               M(1, 2, "{keyId, timestamp, nonce, body, hmac, clientIp}"),
-               S(2, "HMAC-SHA256; reloj ±30 s y nonce"),
+               M(1, 2, "{keyId, timestamp, nonce, body, hmac}"),
+               S(2, "keyId y HMAC-SHA256; nonce y reloj ±30 s"),
                F("alt", 1, 2,
                  ("sobre válido", [
-                     S(2, "token, rol y acción"),
+                     S(2, "acción, token y rol"),
                      R(2, 1, "{status, data} o {status, code, traceId}")]),
-                 ("HMAC, reloj o nonce no válidos", [
+                 ("keyId, HMAC, reloj o nonce no válidos", [
+                     S(2, "registra PETICION_RECHAZADA"),
                      R(2, 1, "error 400; cierra la conexión")]),
                  ("el Core no responde", [
                      S(1, "error 500")]))]),
-           ("mensaje viejo o nonce repetido", [
-               S(1, "error 400")])),
+           ("mensaje viejo o nonce no válido o repetido", [
+               S(1, "error 400 (500 si no caben más nonces)")])),
          S(1, "cifra la respuesta con la misma llave y un IV nuevo"),
          R(1, 0, "{iv, data}"),
          S(0, "descifra"),
@@ -127,19 +128,20 @@ SECUENCIAS = [
          M(2, 3, "LOGIN + HMAC"),
          M(3, 4, "SELECT usuario"),
          R(4, 3, "fila del usuario"),
-         S(3, "cuenta activa y sin bloqueo; PBKDF2 y TOTP"),
+         S(3, "PBKDF2; cuenta activa y sin bloqueo; contraseña y después TOTP"),
          F("alt", 2, 4,
            ("credenciales correctas", [
-               M(3, 4, "UPDATE paso TOTP; reinicia intentos"),
+               M(3, 4, "UPDATE paso TOTP y reinicia intentos"),
                S(3, "firma el token (HMAC-SHA256)"),
                M(3, 4, "INSERT INICIO_SESION"),
-               R(3, 2, "token, rol, expiresAt")]),
+               R(3, 2, "username, role, token, expiresAt")]),
            ("credenciales incorrectas o cuenta bloqueada (FA-01, FA-02)", [
-               F("opt", 3, 4, ("cuenta activa y sin bloqueo", [
+               F("opt", 3, 4, ("contraseña o código incorrectos, cuenta activa y sin bloqueo", [
                    M(3, 4, "UPDATE intentos y bloqueo")])),
                M(3, 4, "INSERT INICIO_SESION_FALLIDO o CUENTA_BLOQUEADA"),
                R(3, 2, "error 100, traceId")]),
            ("fallo del servidor (EX-01)", [
+               M(3, 4, "INSERT PETICION_RECHAZADA"),
                R(3, 2, "error 500, traceId")])),
          R(2, 1, "respuesta cifrada"),
          F("alt", 0, 1,
@@ -170,21 +172,27 @@ SECUENCIAS = [
          F("break", 2, 4, ("sesión, rol o campos no válidos (FA-03, FA-04)", [
              M(3, 4, "INSERT del rechazo"),
              R(3, 2, "error 100, 200 o 300")])),
+         S(3, "cifra con AES-256-GCM"),
          M(3, 4, "SELECT cuenta y llave"),
          R(4, 3, "cuenta y llave pública"),
-         S(3, "verifica la firma"),
+         S(3, "revisa la cuenta; verifica la firma"),
          F("alt", 2, 4,
            ("firma válida", [
-               S(3, "cifra con AES-256-GCM"),
                M(3, 4, "INSERT orden y documentos"),
                M(3, 4, "INSERT ORDEN_CREADA"),
                R(3, 2, "ORDER_CREATED, folio")]),
            ("firma no válida (FA-05)", [
+               S(3, "revierte la transacción"),
                M(3, 4, "INSERT ORDEN_RECHAZADA"),
                R(3, 2, "error 400; cierra la conexión")]),
-           ("folio repetido o fallo del servidor (FA-04, EX-01)", [
+           ("cuenta cambiada o folio repetido (FA-03, FA-04)", [
                S(3, "revierte la transacción"),
-               R(3, 2, "error 300 o 500")])),
+               M(3, 4, "INSERT SESION_RECHAZADA u ORDEN_RECHAZADA"),
+               R(3, 2, "error 100 o 300")]),
+           ("sin llave o fallo del servidor (EX-01)", [
+               S(3, "revierte la transacción"),
+               M(3, 4, "INSERT ORDEN_RECHAZADA o PETICION_RECHAZADA"),
+               R(3, 2, "error 500")])),
          R(2, 1, "respuesta cifrada"),
          F("alt", 0, 1,
            ("orden creada", [
@@ -198,12 +206,15 @@ SECUENCIAS = [
          M(0, 1, "elige una orden"),
          M(1, 2, "GET_ORDER"),
          M(2, 3, "GET_ORDER + HMAC"),
-         S(3, "token, rol y folio"),
+         S(3, "token, rol y formato del folio"),
          F("break", 2, 4, ("sesión, rol o folio no válidos (FA-01, FA-02)", [
              M(3, 4, "INSERT del rechazo"),
              R(3, 2, "error 100, 200 o 300")])),
          M(3, 4, "SELECT orden y documentos"),
          R(4, 3, "campos cifrados"),
+         F("break", 2, 4, ("no hay orden con ese folio (FA-02)", [
+             M(3, 4, "INSERT PETICION_RECHAZADA"),
+             R(3, 2, "error 300")])),
          F("loop", 3, 4, ("cada campo y documento", [
              S(3, "descifra; recalcula el SHA-256")])),
          S(3, "verifica la firma del operador"),
@@ -214,6 +225,7 @@ SECUENCIAS = [
                M(3, 4, "INSERT ORDEN_ALTERADA"),
                R(3, 2, "error 400; cierra la conexión")]),
            ("fallo del servidor (EX-01)", [
+               M(3, 4, "INSERT PETICION_RECHAZADA"),
                R(3, 2, "error 500")])),
          R(2, 1, "respuesta cifrada"),
          F("alt", 0, 1,
@@ -235,33 +247,42 @@ SECUENCIAS = [
          M(0, 1, "código TOTP y contraseña del almacén"),
          F("break", 0, 1, ("llave no disponible (FA-01)", [
              R(1, 0, "no firma el dictamen")])),
-         S(1, "firma el dictamen con SHA256withRSA"),
+         S(1, "toma decidedAt; firma el dictamen con SHA256withRSA"),
          M(1, 2, "DECIDE_ORDER"),
          M(2, 3, "DECIDE_ORDER + HMAC"),
-         S(3, "token, rol y código TOTP"),
-         F("break", 2, 4, ("sesión, rol o código no válidos (FA-02, FA-03)", [
+         S(3, "token y rol; campos; decidedAt ±120 s"),
+         F("break", 2, 4, ("sesión, rol o petición no válidos (FA-02, FA-03)", [
              M(3, 4, "INSERT del rechazo"),
-             R(3, 2, "error 100 o 200")])),
-         M(3, 4, "SELECT orden y documentos"),
-         R(4, 3, "campos cifrados"),
-         S(3, "revisa la orden como en CU-06; firma del autorizador"),
+             R(3, 2, "error 100, 200 o 300")])),
+         M(3, 4, "SELECT cuenta y llave; orden y documentos"),
+         R(4, 3, "llave pública y orden cifrada"),
+         S(3, "revisa la orden como en CU-06; estado; solicitante; firma del dictamen"),
+         F("break", 2, 4, ("la revisión falla", [
+             F("alt", 2, 4,
+               ("orden alterada (FA-04)", [
+                   M(3, 4, "INSERT ORDEN_ALTERADA"),
+                   R(3, 2, "error 400; cierra la conexión")]),
+               ("firma no válida (FA-05)", [
+                   M(3, 4, "INSERT DICTAMEN_RECHAZADO"),
+                   R(3, 2, "error 400; cierra la conexión")]),
+               ("no existe, ya decidida, propia o fallo (FA-06, FA-07, EX-01)", [
+                   M(3, 4, "INSERT DICTAMEN_RECHAZADO"),
+                   R(3, 2, "error 300, 200 o 500")]))])),
+         M(3, 4, "SELECT usuario; UPDATE paso TOTP si el código es válido"),
+         F("break", 2, 4, ("código no válido (FA-08)", [
+             M(3, 4, "UPDATE intentos o revoca el token"),
+             M(3, 4, "INSERT DICTAMEN_RECHAZADO"),
+             R(3, 2, "error 100")])),
+         S(3, "abre la transacción; repite la revisión"),
+         M(3, 4, "UPDATE si PENDIENTE y no es el solicitante"),
          F("alt", 2, 4,
-           ("orden íntegra y firma válida", [
-               M(3, 4, "UPDATE si PENDIENTE y no es el solicitante"),
-               F("alt", 2, 4,
-                 ("se actualizó la orden", [
-                     M(3, 4, "INSERT decisión"),
-                     R(3, 2, "OK")]),
-                 ("la decisión ya no procede (FA-06)", [
-                     R(3, 2, "la orden no cambia")]))]),
-           ("orden alterada (FA-04)", [
-               M(3, 4, "INSERT ORDEN_ALTERADA"),
-               R(3, 2, "error 400; cierra la conexión")]),
-           ("firma no válida (FA-05)", [
-               R(3, 2, "error 400; cierra la conexión")]),
-           ("fallo del servidor (EX-01)", [
+           ("se actualizó la orden", [
+               M(3, 4, "INSERT ORDEN_APROBADA u ORDEN_DENEGADA"),
+               R(3, 2, "ORDER_DECIDED, folio, status, decidedAt")]),
+           ("ya no está PENDIENTE o falla el servidor (FA-06, EX-01)", [
                S(3, "revierte la transacción"),
-               R(3, 2, "error 500")])),
+               M(3, 4, "INSERT DICTAMEN_RECHAZADO"),
+               R(3, 2, "error 300 o 500")])),
          R(2, 1, "respuesta cifrada"),
          R(1, 0, "resultado, aviso o folio del error"),
      ]},
@@ -275,28 +296,35 @@ SECUENCIAS = [
          F("break", 2, 4, ("sesión o rol no válidos (FA-01)", [
              M(3, 4, "INSERT del rechazo"),
              R(3, 2, "error 100 o 200")])),
+         S(3, "detiene las escrituras de la bitácora; lee el ancla"),
          M(3, 4, "SELECT bitácora"),
          R(4, 3, "filas en orden"),
          F("loop", 3, 4, ("cada fila", [
-             S(3, "HMAC-SHA256 de la fila y el hash anterior"),
-             F("break", 3, 4, ("no coincide con el hash guardado (FA-02)", [
-                 S(3, "anota la primera fila rota")]))])),
+             S(3, "HMAC-SHA256 de la fila y el hash anterior; enlace"),
+             F("break", 3, 4, ("fila ilegible, HMAC distinto o enlace roto (FA-02)", [
+                 S(3, "anota el estado y la primera fila rota")]))])),
          F("opt", 3, 4, ("la cadena no se rompió", [
              S(3, "compara el último hash con el ancla"),
-             F("opt", 3, 4, ("faltan filas o el ancla no coincide (FA-03)", [
-                 S(3, "anota la bitácora incompleta")]))])),
-         M(3, 4, "SELECT órdenes y documentos"),
-         R(4, 3, "órdenes cifradas"),
+             F("opt", 3, 4, ("faltan filas o el ancla falta o está atrás (FA-03)", [
+                 S(3, "anota el estado")]))])),
+         M(3, 4, "INSERT BITACORA_VERIFICADA"),
+         F("opt", 3, 4, ("no se registró y la cadena está rota (FA-03)", [
+             S(3, "recorded: false")])),
+         F("break", 2, 4, ("no se registró y la cadena es consistente (EX-01)", [
+             R(3, 2, "error 500")])),
+         M(3, 4, "SELECT ids de órdenes"),
+         R(4, 3, "ids"),
          F("loop", 3, 4, ("cada orden", [
-             S(3, "descifra; SHA-256 y firmas"),
+             M(3, 4, "SELECT orden, documentos y dictamen"),
+             R(4, 3, "orden cifrada"),
+             S(3, "descifra; SHA-256; firmas y autorizador"),
              F("opt", 3, 4, ("no pasa la revisión (FA-04)", [
                  S(3, "anota la orden y su motivo")]))])),
-         F("alt", 2, 4,
-           ("se registra el resultado", [
-               M(3, 4, "INSERT BITACORA_VERIFICADA"),
-               R(3, 2, "resultado y alertas")]),
-           ("fallo del servidor (EX-01)", [
-               R(3, 2, "error 500")])),
+         F("break", 2, 4, ("se perdió la conexión con la base (EX-01)", [
+             R(3, 2, "error 500")])),
+         F("loop", 3, 4, ("cada orden corrupta (FA-04)", [
+             M(3, 4, "INSERT ORDEN_ALTERADA")])),
+         R(3, 2, "cadena, órdenes y motivos"),
          R(2, 1, "respuesta cifrada"),
          R(1, 0, "resultado o alertas"),
      ]},
