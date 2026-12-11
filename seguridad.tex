@@ -69,10 +69,10 @@ Severidad sin el control & \celda{\texttt{CVSS:3.1/AV:A/AC:L/PR:N/UI:N/S:U/C:H/I
 Control en SecureVault & \celda{\begin{itemize}
   \item Entre cliente y proxy, cada petición lleva una llave AES-256 nueva, envuelta con RSA-OAEP con la llave pública del proxy; el contenido va en AES-GCM con marca de tiempo y \textit{nonce} contra la repetición (E-10).
   \item Entre proxy y Core, TLS 1.3 o 1.2 con el certificado del Core fijado, además del sobre con HMAC (E-11).
-  \item Entre Core y MySQL, JDBC con \texttt{sslMode=REQUIRED} (Tabla~\ref{tab:canales}).
+  \item Entre Core y MySQL, JDBC con TLS: la URL de conexión pide \texttt{sslMode=REQUIRED} y la cuenta \texttt{securevault\_app} se creó con \texttt{REQUIRE SSL} (Tabla~\ref{tab:canales}).
 \end{itemize}}\\ \hline
 Evidencia & \texttt{RequestOpenerTest} y \texttt{ResponseOpenerTest} (proxy) rechazan un bit alterado, otra llave y una respuesta reflejada; \texttt{FreshnessGuardTest}, los mensajes viejos o repetidos; \texttt{TlsPolicyTest} y \texttt{TrustStoreLoaderTest} revisan la configuración de TLS. La prueba anti-\textit{sniffing} (E-35, P-01) lo muestra con una captura de Wireshark del cliente de prueba del proxy.\\ \hline
-Riesgo residual & El cliente JavaFX ya tiene las clases del canal cifrado, pero todavía no las usa: el canal solo está probado con el cliente de prueba del proxy. Quien robe la llave privada del proxy puede descifrar el tráfico que haya capturado antes, porque la llave de cada petición viaja envuelta con ella.\\
+Riesgo residual & El cliente JavaFX ya tiene un \texttt{ProxyClient} que cifra con las clases del canal, pero ninguna pantalla lo usa todavía: el canal solo está probado con el cliente de prueba del proxy. Quien robe la llave privada del proxy puede descifrar el tráfico que haya capturado antes, porque la llave de cada petición viaja envuelta con ella.\\
 \end{fichacaso}
 
 \vulnerabilidad{V-02: Concatenación de SQL}{sec:v02}
@@ -127,8 +127,8 @@ Control en SecureVault & \celda{\begin{itemize}
   \item En cada petición, el Core revisa la firma con una comparación de tiempo constante, el vencimiento y la revocación, y decide el permiso con el rol del token, no con lo que diga la petición (E-22).
   \item Aun con un rol falso, aprobar una orden pide la firma RSA del autorizador, y MySQL impide que el solicitante apruebe su propia orden.
 \end{itemize}}\\ \hline
-Evidencia & \texttt{TokenCodecTest} rechaza un token con un bit cambiado; \texttt{SessionGateTest}, un rol que no corresponde a la acción; \texttt{RevokedTokenRepositoryDatabaseTest}, un token revocado. La prueba de no repudio e integridad del token (E-37, P-03) corre estas pruebas del Core.\\ \hline
-Riesgo residual & Quien robe la llave HMAC del Core puede firmar tokens válidos. Un token robado sirve hasta 15 minutos o hasta que su dueño cierre sesión. El cliente JavaFX todavía no guarda ni envía el token.\\
+Evidencia & \texttt{TokenCodecTest} rechaza un token con un bit cambiado; \texttt{SessionGateTest}, un rol que no corresponde a la acción y un token revocado; \texttt{RevokedTokenRepositoryDatabaseTest} prueba que la revocación se guarda en la base. La prueba de no repudio e integridad del token (E-37, P-03) corre \texttt{TokenCodecTest}, \texttt{SessionGateTest} y \texttt{RequestHandlerTest}.\\ \hline
+Riesgo residual & Quien robe la llave HMAC del Core puede firmar tokens válidos. Un token robado sirve hasta 15 minutos o hasta que su dueño cierre sesión.\\
 \end{fichacaso}
 
 \vulnerabilidad{V-04: Inundación de conexiones}{sec:v04}
@@ -138,7 +138,7 @@ Vulnerabilidad & Un solo cliente puede abrir miles de conexiones, mandar una lí
 Amenaza & Un atacante en la red con un programa de \textit{sockets}, sin necesidad de cuenta.\\ \hline
 Riesgo & El proxy o el Core dejan de responder y nadie puede registrar ni autorizar órdenes mientras dure el ataque.\\ \hline
 OWASP Top 10:2025 & A10 Mishandling of Exceptional Conditions: incluye el agotamiento de recursos y pide límites, cuotas y control de frecuencia.\\ \hline
-CWE & CWE-770, asignación de recursos sin límites ni control de frecuencia.\\ \hline
+CWE & CWE-770, asignación de recursos sin límites ni control de frecuencia. OWASP no lo incluye en la lista de A10; la ficha va en A10 porque esa categoría describe el agotamiento de recursos.\\ \hline
 Severidad sin el control & \celda{\texttt{CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H}: 7.5, alta.
 \begin{itemize}
   \item \texttt{AV:N}: las conexiones llegan por la red.
@@ -169,7 +169,7 @@ OWASP Top 10:2025 & A09 Security Logging and Alerting Failures: pide proteger la
 CWE & CWE-732, permisos incorrectos sobre un recurso crítico. OWASP lo asigna a A01 Broken Access Control; la ficha va en A09 porque lo que se pierde es la integridad de la bitácora.\\ \hline
 Severidad sin el control & \celda{\texttt{CVSS:3.1/AV:L/AC:L/PR:L/UI:N/S:U/C:N/I:H/A:N}: 5.5, media.
 \begin{itemize}
-  \item \texttt{AV:L}: MySQL solo escucha en \texttt{127.0.0.1} y la cuenta de la aplicación solo entra desde esa dirección, así que hay que trabajar en la computadora del Core.
+  \item \texttt{AV:L}: MySQL solo escucha en \texttt{127.0.0.1} y la cuenta de la aplicación solo entra desde esa dirección, así que hay que trabajar en la computadora del Core. Esa topología se mantiene: lo que se quita son la cadena HMAC y los permisos de la cuenta.
   \item \texttt{AC:L}: basta con un \texttt{UPDATE} o un \texttt{DELETE}.
   \item \texttt{PR:L}: necesita la contraseña de la cuenta de la aplicación o una cuenta de la base.
   \item \texttt{UI:N}: nadie más interviene.
@@ -185,7 +185,7 @@ Control en SecureVault & \celda{\begin{itemize}
   \item El Core verifica la cadena al arrancar y no escribe si el ancla no coincide; el auditor la verifica cuando quiera (CU-09).
 \end{itemize}}\\ \hline
 Evidencia & \texttt{AuditChainVerifierTest} y \texttt{AuditChainDatabaseTest} prueban la cadena y el ancla; \texttt{VerifyIntegrityHandlerTest}, la respuesta al auditor. La prueba de integridad de la bitácora (E-36, P-02) cambia una fila a mano en MySQL y muestra la alerta en el arranque del Core.\\ \hline
-Riesgo residual & Un administrador de MySQL que borre filas no se puede impedir, solo detectar; si además tuviera la llave del Core y el ancla, podría rehacer la cadena. La verificación no detecta una orden decidida que vuelve a \texttt{PENDIENTE}.\\
+Riesgo residual & Un administrador de MySQL que borre filas no se puede impedir, solo detectar; si además tuviera la llave del Core y el ancla, podría rehacer la cadena. La verificación no detecta una orden decidida que vuelve a \texttt{PENDIENTE} con sus datos de dictamen borrados; cambiar solo el estado lo impide la restricción \texttt{ck\_ordenes\_decision} de MySQL.\\
 \end{fichacaso}
 
 \vulnerabilidad{V-06: Credenciales expuestas en memoria}{sec:v06}
@@ -194,7 +194,7 @@ Bug & La contraseña y el código TOTP se leen con \texttt{getText()} y se guard
 Vulnerabilidad & Un \texttt{String} es inmutable: la contraseña se queda en el \textit{heap} hasta que pasa el recolector de basura y no se puede borrar.\\ \hline
 Amenaza & Un programa malicioso con los permisos del usuario, o alguien que obtiene un volcado de memoria de la JVM o el archivo de paginación.\\ \hline
 Riesgo & Con la contraseña, y si además obtiene un código TOTP vigente, suplanta al usuario.\\ \hline
-OWASP Top 10:2025 & A06 Insecure Design, que incluye guardar información sensible en claro en la memoria.\\ \hline
+OWASP Top 10:2025 & A06 Insecure Design: su lista de CWE incluye CWE-316.\\ \hline
 CWE & CWE-316, información sensible en claro en la memoria.\\ \hline
 Severidad sin el control & \celda{\texttt{CVSS:3.1/AV:L/AC:H/PR:L/UI:N/S:U/C:H/I:N/A:N}: 4.7, media.
 \begin{itemize}
@@ -208,17 +208,17 @@ Severidad sin el control & \celda{\texttt{CVSS:3.1/AV:L/AC:H/PR:L/UI:N/S:U/C:H/I
   \item \texttt{A:N}: el servicio sigue funcionando.
 \end{itemize}}\\ \hline
 Control en SecureVault & \celda{\begin{itemize}
-  \item Contraseñas, códigos y llaves viajan en \texttt{char[]} o \texttt{byte[]} y se borran con \texttt{Arrays.fill} en cuanto se usan; \texttt{Password} falla si se usa después de borrarse (E-15).
+  \item Contraseñas, códigos y llaves viajan en \texttt{char[]} o \texttt{byte[]} y se borran con \texttt{Arrays.fill} en cuanto se usan; \texttt{Password} falla si se usa después de borrarse (E-15). En el cliente, la contraseña de inicio de sesión y la del almacén de llaves se copian del campo a un \texttt{char[]} y el campo se limpia; el código TOTP del teclado virtual también va en un \texttt{char[]}.
   \item La base solo guarda el PBKDF2 de cada contraseña, y la contraseña sola no basta para entrar (MFA).
 \end{itemize}}\\ \hline
-Evidencia & \texttt{SecretTest} y \texttt{PasswordTest} prueban el borrado y que no se puede usar un secreto borrado.\\ \hline
-Riesgo residual & Java obliga a pasar por \texttt{String} al leer las llaves de las variables de entorno, al armar la conexión JDBC y al leer el JSON de la petición, y \texttt{SecretKeySpec} guarda su propia copia de cada llave: esas copias no se pueden borrar. El cliente JavaFX todavía no aplica esta regla. Las llaves compartidas no van en el código, sino en variables de entorno (E-19): escribirlas en el código sería otra debilidad, CWE-798, de A07 Authentication Failures.\\
+Evidencia & \texttt{SecretTest} y \texttt{PasswordTest}, del Core y del cliente, prueban el borrado y que no se puede usar un secreto borrado.\\ \hline
+Riesgo residual & Java obliga a pasar por \texttt{String} al leer las llaves de las variables de entorno, al armar la conexión JDBC y al leer el JSON de la petición, y \texttt{SecretKeySpec} guarda su propia copia de cada llave: esas copias no se pueden borrar. En el cliente, \texttt{PasswordField} guarda su propia copia de lo escrito hasta que se limpia, y como el cliente aún no envía \texttt{LOGIN}, falta comprobar el borrado en el envío. Las llaves compartidas no van en el código, sino en variables de entorno (E-19): escribirlas en el código sería otra debilidad, CWE-798, de A07 Authentication Failures.\\
 \end{fichacaso}
 
-\section{Protocolo de pruebas del proxy y del Core}
+\section{Protocolo de pruebas de seguridad y evidencias}
 \label{sec:protocolo}
 
-El equipo comprueba tres controles de la matriz (E-34): que el tráfico capturado no se puede leer (E-35, V-01), que un cambio a mano en la bitácora se detecta (E-36, V-05) y que el Core rechaza un token o una firma con un bit alterado (E-37, V-03). El cliente JavaFX todavía no se conecta al proxy, así que las pruebas usan lo que hoy recorre el sistema real: \texttt{LiveProxyPingTest}, el cliente de prueba del proxy, que cifra una petición igual que debe hacerlo el cliente; el registro de arranque del Core, que verifica la cadena de la bitácora; y las pruebas automáticas del Core. Cada prueba indica su objetivo, su alcance, la configuración, los pasos, el resultado esperado y el obtenido, con capturas de cada consola y de Wireshark. Las pruebas se hicieron el 11 de diciembre de 2026, entre las 13:15 y las 13:26, y la captura de paquetes se entrega como \texttt{E-35-anti-sniffing.pcapng}.
+El equipo comprueba tres controles de la matriz (E-34): que el tráfico capturado no se puede leer (E-35, V-01), que un cambio a mano en la bitácora se detecta (E-36, V-05) y que el Core rechaza un token o una firma con un bit alterado (E-37, V-03). El cliente JavaFX todavía no se conecta al proxy, así que las pruebas usan lo que hoy recorre el sistema real: \texttt{LiveProxyPingTest}, el cliente de prueba del proxy, que cifra una petición igual que debe hacerlo el cliente; el registro de arranque del Core, que verifica la cadena de la bitácora; y las pruebas automáticas del Core. Cada prueba indica su objetivo, su alcance, la configuración, los pasos, el resultado esperado y el obtenido, con capturas de cada consola y de Wireshark. Las pruebas se hicieron el 11 de diciembre de 2026, entre las 13:15 y las 13:26 (la respuesta al auditor de P-02, a las 13:47), y la captura de paquetes se entrega como \texttt{E-35-anti-sniffing.pcapng}.
 
 \subsection{Configuración}
 \label{sec:configuracion-pruebas}
@@ -272,8 +272,8 @@ Resultado obtenido & Cumple. El test recibió \texttt{PONG} con estado \texttt{O
 \begin{fichacaso}
 Objetivo & Mostrar que si alguien cambia a mano un registro de la bitácora en MySQL, el Core detecta la ruptura de la cadena.\\ \hline
 Control probado & V-05: cadena HMAC-SHA256 con ancla y cuenta de la aplicación sin \texttt{UPDATE} sobre la bitácora.\\ \hline
-Alcance & El módulo Auditor del cliente todavía no envía \texttt{VERIFY\_INTEGRITY}, así que la alerta se ve en el registro de arranque del Core, que verifica la misma cadena cada vez que inicia (CU-09 describe la verificación que pedirá el auditor).\\ \hline
-Herramientas & Cliente de MySQL (consola \texttt{mysql} o Workbench) y \texttt{openssl} en la PC 1; consola del Core.\\ \hline
+Alcance & El módulo Auditor del cliente todavía no envía \texttt{VERIFY\_INTEGRITY}, así que la alerta se ve en el registro de arranque del Core, que verifica la misma cadena cada vez que inicia (CU-09 describe la verificación que pedirá el auditor). Para mostrar lo que recibiría el auditor, la prueba también corre \texttt{VerifyIntegrityHandlerTest}: con un verificador simulado que reporta \texttt{ENTRY\_ALTERED}, la respuesta a \texttt{VERIFY\_INTEGRITY} marca la cadena como no consistente y da la primera fila rota.\\ \hline
+Herramientas & Cliente de MySQL (consola \texttt{mysql} o Workbench) y \texttt{openssl} en la PC 1; consola del Core; Maven y JDK 8 en la carpeta del Core.\\ \hline
 Precondiciones & Core en marcha. Esta prueba va al final: después de una alteración la cadena no se puede reiniciar y cada verificación posterior reporta la misma ruptura.\\ \hline
 Pasos & \celda{\begin{enumerate}
   \item Si la bitácora no tiene registros, crear uno: abrir \texttt{openssl s\_client -connect <IP de la PC 1>:9443 -quiet}, escribir una línea cualquiera (por ejemplo, \texttt{hola}) y Enter antes de 30 segundos. El Core responde el código 400, cierra la conexión y anota \texttt{PETICION\_RECHAZADA}.
@@ -282,20 +282,22 @@ Pasos & \celda{\begin{enumerate}
   \item Con la cuenta \texttt{securevault\_app} (\texttt{mysql -h 127.0.0.1 -u securevault\_app -p}), intentar el cambio del paso siguiente.
   \item Como \texttt{root}: \texttt{UPDATE securevault.bitacora\_seguridad SET detalle = \textquotesingle{}Registro cambiado a mano\textquotesingle{} WHERE id = N;}
   \item Detener el Core y volver a arrancarlo.
+  \item En la carpeta del Core, ejecutar \texttt{mvn test -Dtest=VerifyIntegrityHandlerTest} y revisar que pasan \texttt{handle\_AlteredChain\_ReturnsInconsistent} y \texttt{handle\_AlteredChain\_ReturnsBrokenEntry}.
 \end{enumerate}}\\ \hline
-Resultado esperado & En el paso 4, MySQL niega el cambio con el error 1142. En el paso 6, el registro de arranque del Core muestra en nivel \texttt{ERROR} \texttt{Audit log is NOT consistent: ENTRY\_ALTERED (first altered entry: N)}, y el Core sigue en marcha.\\ \hline
-Resultado obtenido & Cumple. Antes del cambio, el Core arrancó con \texttt{Audit log verified: INTACT} (Figura~\ref{fig:e36integra}). La bitácora tenía una fila, la 1 (\texttt{PETICION\_RECHAZADA}). Con \texttt{securevault\_app}, MySQL negó el cambio con \texttt{ERROR 1142 (42000)}, \texttt{UPDATE command denied}; como \texttt{root} el cambio pasó y el detalle quedó «Registro cambiado a mano» (Figura~\ref{fig:e36mysql}). Al volver a arrancar, el Core registró en nivel \texttt{ERROR} \texttt{Audit log is NOT consistent: ENTRY\_ALTERED (first altered entry: 1)} y siguió en marcha (Figura~\ref{fig:e36alerta}).\\
+Resultado esperado & En el paso 4, MySQL niega el cambio con el error 1142. En el paso 6, el registro de arranque del Core muestra en nivel \texttt{ERROR} \texttt{Audit log is NOT consistent: ENTRY\_ALTERED (first altered entry: N)}, y el Core sigue en marcha. En el paso 7, las dos pruebas pasan: la respuesta al auditor dice que la cadena no es consistente y da la fila rota.\\ \hline
+Resultado obtenido & Cumple. Antes del cambio, el Core arrancó con \texttt{Audit log verified: INTACT} (Figura~\ref{fig:e36integra}). La bitácora tenía una fila, la 1 (\texttt{PETICION\_RECHAZADA}). Con \texttt{securevault\_app}, MySQL negó el cambio con \texttt{ERROR 1142 (42000)}, \texttt{UPDATE command denied}; como \texttt{root} el cambio pasó y el detalle quedó «Registro cambiado a mano» (Figura~\ref{fig:e36mysql}). Al volver a arrancar, el Core registró en nivel \texttt{ERROR} \texttt{Audit log is NOT consistent: ENTRY\_ALTERED (first altered entry: 1)} y siguió en marcha (Figura~\ref{fig:e36alerta}). \texttt{VerifyIntegrityHandlerTest} corrió 21 pruebas sin fallas, incluidas las dos del paso 7 (Figura~\ref{fig:e36auditor}).\\
 \end{fichacaso}
 
 \captura{e36-integra.png}{P-02: arranque del Core antes del cambio, con la cadena íntegra. A las 13:25:37 el Core se conecta a MySQL y registra \texttt{Audit log verified: INTACT}.}{fig:e36integra}
 \captura{e36-mysql.png}{P-02: el cambio negado a \texttt{securevault\_app} y hecho como \texttt{root}. La bitácora tiene una fila (\texttt{PETICION\_RECHAZADA}); la cuenta de la aplicación recibe el error 1142, \texttt{root} cambia el detalle a «Registro cambiado a mano» y la última consulta lo muestra.}{fig:e36mysql}
 \captura{e36-alerta.png}{P-02: alerta \texttt{ENTRY\_ALTERED} en el arranque del Core. A las 13:25:43 el Core registra en nivel \texttt{ERROR} que la bitácora no es consistente desde la fila 1, y sigue escuchando en el 9443.}{fig:e36alerta}
+\captura{e36-auditor.png}{P-02: respuesta que recibiría el auditor. \texttt{VerifyIntegrityHandlerTest} corre 21 pruebas sin fallas; entre ellas, las dos que comprueban que, con la cadena alterada, la respuesta a \texttt{VERIFY\_INTEGRITY} la marca como no consistente y da la primera fila rota.}{fig:e36auditor}
 
 \prueba{P-03: No repudio e integridad del token (E-37)}{sec:p03}
 \begin{fichacaso}
 Objetivo & Mostrar que el Core rechaza un token o la firma de una orden con un bit alterado.\\ \hline
 Control probado & V-03: token firmado con HMAC-SHA256; además, la orden firmada con la llave privada del operador.\\ \hline
-Alcance & Sin el cliente JavaFX conectado no hay forma de enviar un token ni una orden reales a través del proxy, así que la prueba corre las pruebas automáticas del Core: arman la petición que llegaría del proxy, con su sobre firmado, y revisan la respuesta y la bitácora.\\ \hline
+Alcance & Sin el cliente JavaFX conectado no hay forma de enviar un token ni una orden reales a través del proxy, así que la prueba corre las pruebas automáticas del Core: arman la petición que llegaría del proxy, con su sobre firmado, y revisan la respuesta y la bitácora. La Figura~\ref{fig:e37bit} muestra cómo cambian un solo bit: en el token, el bit más bajo del sexto byte del contenido o de la firma; en la orden, el bit más bajo del último byte de la firma.\\ \hline
 Herramientas & Maven y JDK 8 en la PC 1, en la carpeta del Core; MySQL para el último paso.\\ \hline
 Precondiciones & Para el último paso: la base cargada, la variable \texttt{SV\_DB\_PASSWORD} definida, sin la orden de prueba guardada (folio \texttt{3f2b8c1e-5a7d-4e2f-9b1c-0d6e8f4a2c71}) y \texttt{operador1} con la llave del certificado de prueba del Core (\texttt{src/test/resources/certificates/operador1.cer}); si falta algo, esa prueba se salta.\\ \hline
 Pasos con el token & \celda{\begin{enumerate}
@@ -315,6 +317,38 @@ Resultado obtenido & Cumple. Con el token, \texttt{SessionGateTest} y \texttt{To
 \captura{e37-token.png}{P-03: pruebas del token alterado (código 100). \texttt{SessionGateTest} (16 pruebas) y \texttt{TokenCodecTest} (28) pasan, incluidas las del bit cambiado en el contenido y en la firma del token; después pasa \texttt{RequestHandlerTest} (55), con la petición que lleva un token falsificado.}{fig:e37token}
 \captura{e37-firma.png}{P-03: pruebas de la orden con la firma alterada (código 400) y de la orden leída de MySQL. Pasan \texttt{OrderOpenerTest} (49 pruebas) y \texttt{GetOrderHandlerTest} (24), las tres de la orden alterada en \texttt{RequestHandlerTest} y las 13 de \texttt{StoredOrderRepositoryDatabaseTest}, sin fallas ni pruebas saltadas.}{fig:e37firma}
 
+\begin{figure}[H]
+    \centering
+    \begin{minipage}{0.9\textwidth}
+    \footnotesize
+    \textit{TokenCodecTest}, prueba \texttt{read\_FlippedPayloadBit\_ThrowsBadSignature} (la de la firma cambia \texttt{SIGNATURE\_PART}):
+\begin{verbatim}
+String[] parts = partsOf(issuedValue());
+parts[PAYLOAD_PART] = encode(flipBit(
+        Base64.getUrlDecoder().decode(parts[PAYLOAD_PART])));
+assertEquals(SessionProblem.BAD_SIGNATURE,
+        problemOf(String.join(SessionToken.SEPARATOR, parts)));
+\end{verbatim}
+    \textit{TokenCodecTest}, \texttt{flipBit}, con \texttt{FLIPPED\_BYTE = 5} y \texttt{LOWEST\_BIT = 1}:
+\begin{verbatim}
+byte[] flipped = bytes.clone();
+flipped[FLIPPED_BYTE] ^= LOWEST_BIT;
+return flipped;
+\end{verbatim}
+    \textit{OrderOpenerTest}, prueba \texttt{open\_FlippedSignature\_ReportsInvalidSignature} y \texttt{flipped}, con \texttt{LAST\_BIT = 1}:
+\begin{verbatim}
+StoredOrder stored = fixed.withSignature(flipped(fixed.getSignature())).build();
+assertEquals(Optional.of(OrderTampering.INVALID_SIGNATURE), tamperingOf(stored));
+
+byte[] copy = value.clone();
+copy[copy.length - 1] ^= LAST_BIT;
+return copy;
+\end{verbatim}
+    \end{minipage}
+    \caption{P-03: extracto de las pruebas que cambian un bit. El token se separa en sus tres partes, se invierte un bit del contenido (o de la firma) con un XOR y el Core debe rechazarlo por firma incorrecta (\texttt{BAD\_SIGNATURE}); en la orden, el XOR va sobre el último byte de la firma del solicitante y la revisión debe reportar \texttt{INVALID\_SIGNATURE}.}
+    \label{fig:e37bit}
+\end{figure}
+
 \subsection{Resultados y conclusiones}
 \label{sec:resultados}
 
@@ -328,8 +362,8 @@ Resultado obtenido & Cumple. Con el token, \texttt{SessionGateTest} y \texttt{To
         \rowcolor{azulmarino}\enc{Prueba} & \enc{Resultado esperado} & \enc{Obtenido} \\
         \midrule
         P-01 Anti-sniffing (E-35) & El cliente de prueba recibe \texttt{PONG} y ni la petición ni la respuesta aparecen legibles en la captura. & Sí (Figuras~\ref{fig:e35ping} a~\ref{fig:e35proxycore}). \\ \hline
-        P-02 Bitácora (E-36) & El arranque del Core muestra \texttt{ENTRY\_ALTERED} en el registro cambiado. & Sí (Figuras~\ref{fig:e36integra} a~\ref{fig:e36alerta}). \\ \hline
-        P-03 Token y firma (E-37) & Las pruebas del Core rechazan el token alterado (código 100) y la firma alterada (código 400). & Sí (Figuras~\ref{fig:e37token} y~\ref{fig:e37firma}). \\
+        P-02 Bitácora (E-36) & El arranque del Core muestra \texttt{ENTRY\_ALTERED} en el registro cambiado. & Sí (Figuras~\ref{fig:e36integra} a~\ref{fig:e36auditor}). \\ \hline
+        P-03 Token y firma (E-37) & Las pruebas del Core rechazan el token alterado (código 100) y la firma alterada (código 400). & Sí (Figuras~\ref{fig:e37token} a~\ref{fig:e37bit}). \\
         \bottomrule
     \end{tabularx}
 \end{table}

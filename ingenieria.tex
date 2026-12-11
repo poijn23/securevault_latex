@@ -131,12 +131,12 @@
 
 SecureVault emite, valida y autoriza órdenes de transferencia. El operador registra una orden y la firma con su llave privada; el autorizador la revisa y la aprueba o rechaza con un segundo factor y su propia firma; el auditor consulta la bitácora y verifica que ni la bitácora ni las órdenes guardadas se hayan alterado. Ningún componente confía en otro sin una verificación criptográfica en cada mensaje \parencite{gomez2026proyecto}.
 
-El documento tiene dos partes. La primera, de ingeniería, describe el sistema desde el punto de vista de sus usuarios (casos de uso, secciones~\ref{sec:actores} a~\ref{sec:descripcion}) y la interacción entre sus componentes (diagramas de secuencia, debajo de la descripción de cada caso), con la notación de UML \parencite{omg2017uml}; los diagramas están hechos en Enterprise Architect. La segunda, de seguridad, analiza seis debilidades propias de Java, los \textit{sockets} y MySQL, y cómo las controla SecureVault (sección~\ref{sec:matriz}). Los nombres de acciones, campos y códigos de error son los del protocolo del Core, para que cada caso se pueda comprobar contra el código. Los pasos del cliente siguen su diseño y no el cliente actual (sección~\ref{sec:convenciones}). Los identificadores \texttt{E-NN} remiten a los requisitos del proyecto.
+El documento tiene dos partes. La primera, de ingeniería, describe el sistema desde el punto de vista de sus usuarios (casos de uso, secciones~\ref{sec:actores} a~\ref{sec:descripcion}) y la interacción entre sus componentes (diagramas de secuencia, debajo de la descripción de cinco casos), con la notación de UML \parencite{omg2017uml}; los diagramas están hechos en Enterprise Architect. La segunda, de seguridad, analiza seis debilidades propias de Java, los \textit{sockets} y MySQL, y cómo las controla SecureVault (sección~\ref{sec:matriz}), y documenta las tres pruebas de seguridad que hizo el equipo (sección~\ref{sec:protocolo}). Los nombres de acciones, campos y códigos de error son los del protocolo del Core, para que cada caso se pueda comprobar contra el código. Los pasos del cliente siguen su diseño y no el cliente actual (sección~\ref{sec:convenciones}). Los identificadores \texttt{E-NN} remiten a los requisitos del proyecto.
 
 \subsection{Arquitectura}
 \label{sec:arquitectura}
 
-El sistema tiene cuatro capas aisladas que solo se comunican por \textit{sockets} TCP y JDBC (Figura~\ref{fig:arquitectura}). El cliente solo conoce la dirección del proxy: nunca se conecta al Core ni a MySQL (E-08, E-09). El Core y MySQL corren en la misma computadora: MySQL solo escucha en \texttt{127.0.0.1} y la cuenta \texttt{securevault\_app} solo entra desde esa dirección. El cliente y el proxy pueden estar en otras computadoras de la red local. La Tabla~\ref{tab:canales} resume cómo se protege cada tramo.
+El sistema tiene cuatro capas aisladas que solo se comunican por \textit{sockets} TCP y JDBC (Figura~\ref{fig:arquitectura}). El cliente solo conoce la dirección del proxy: nunca se conecta al Core ni a MySQL (E-08, E-09). El Core y MySQL corren en la misma computadora: MySQL solo escucha en \texttt{127.0.0.1} y la cuenta \texttt{securevault\_app} solo entra desde esa dirección. El proxy puede estar en otra computadora de la red local. El cliente JavaFX, en cambio, tiene fija la dirección del proxy (\texttt{127.0.0.1:9500}); solo el cliente de prueba del proxy acepta otra. La Tabla~\ref{tab:canales} resume cómo se protege cada tramo.
 
 \begin{figure}[H]
     \centering
@@ -155,7 +155,7 @@ El sistema tiene cuatro capas aisladas que solo se comunican por \textit{sockets
         \rowcolor{azulmarino}\enc{Tramo} & \enc{Protección} & \enc{Requisitos} \\
         \midrule
         Cliente $\rightarrow$ Proxy & Cada petición lleva una llave AES-256 nueva, envuelta con RSA-OAEP con la llave pública del proxy; el contenido va en AES-GCM con un vector de inicialización (IV) aleatorio, una marca de tiempo y un \textit{nonce}. El token de sesión viaja dentro del contenido cifrado. La respuesta vuelve cifrada con la misma llave y otro IV \parencite{moriarty2016pkcs1, dworkin2007gcm}. & E-10 \\ \hline
-        Proxy $\rightarrow$ Core & TLS 1.2 o 1.3 \parencite{rescorla2018tls}. Cada petición va en un sobre con el \textit{Access Key ID}, una marca de tiempo, un \textit{nonce} y un HMAC-SHA256 calculado con una llave compartida (PSK) que se lee de una variable de entorno \parencite{krawczyk1997hmac}. & E-11, E-19, E-20 \\ \hline
+        Proxy $\rightarrow$ Core & TLS 1.2 o 1.3 \parencite{rescorla2018tls}. Cada petición va en un sobre con el \textit{Access Key ID}, una marca de tiempo, un \textit{nonce} y un HMAC-SHA256 calculado con una llave compartida (PSK) que se lee de una variable de entorno \parencite{krawczyk1997hmac}. El proxy agrega al sobre la IP del cliente (\texttt{clientIp}) fuera del HMAC; el Core no la usa. & E-11, E-19, E-20 \\ \hline
         Core $\rightarrow$ MySQL & JDBC con TLS hacia \texttt{127.0.0.1}, solo \texttt{PreparedStatement} y la cuenta \texttt{securevault\_app}, sin \texttt{DELETE} en ninguna tabla ni \texttt{UPDATE} en la bitácora. & E-12, E-28, E-29 \\
         \bottomrule
     \end{tabularx}
@@ -230,9 +230,9 @@ La Figura~\ref{fig:casosUso} muestra los casos de uso (E-30). Todos, salvo CU-03
 \subsection{Convenciones}
 \label{sec:convenciones}
 
-Cada caso sigue la misma ficha: actores, prioridad, descripción, disparador, precondiciones (PRE), flujo normal, flujos alternos (FA), excepciones (EX), postcondiciones (POST) y reglas de negocio (RN). Los identificadores son propios de cada caso. La prioridad sigue el método MoSCoW: todos los casos son \textit{Must} porque los pide el proyecto, y entre paréntesis van los requisitos que cubren. CU-01, CU-04, CU-06, CU-07 y CU-09 llevan debajo de su ficha su diagrama de secuencia (E-32), con el flujo normal, los flujos alternos y las excepciones. En los diagramas, las flechas sólidas son mensajes y las punteadas, respuestas. Los recuadros son fragmentos combinados \parencite{omg2017uml}: \texttt{alt} elige una sola de sus opciones, \texttt{opt} ocurre solo si se cumple su condición, \texttt{loop} se repite y \texttt{break} ocurre en lugar del resto del diagrama o del fragmento que lo contiene. La condición de cada opción va entre corchetes y nombra el FA o la EX de la ficha que representa.
+Cada caso sigue la misma ficha: actores, prioridad, descripción, disparador, precondiciones (PRE), flujo normal, flujos alternos (FA), excepciones (EX), postcondiciones (POST) y reglas de negocio (RN). Los identificadores son propios de cada caso. La prioridad sigue el método MoSCoW: todos los casos son \textit{Must} porque los pide el proyecto, y entre paréntesis van los requisitos que cubren. CU-01, CU-04, CU-06, CU-07 y CU-09 llevan debajo de su ficha su diagrama de secuencia (E-32), con el flujo normal, los flujos alternos y las excepciones. CU-02, CU-05 y CU-08 no llevan diagrama propio: cada uno es una sola petición que sigue SD-1, con los mismos rechazos de sesión y rol que muestran los demás diagramas; CU-03 ocurre fuera de línea, con \texttt{keytool} y \texttt{PublicKeyProvisioner}. En la fila de actores, «de sistema» nombra los componentes que intervienen en el caso (proxy, Core y MySQL); no son actores del diagrama de casos de uso. En los diagramas, las flechas sólidas son mensajes y las punteadas, respuestas. Los recuadros son fragmentos combinados \parencite{omg2017uml}: \texttt{alt} elige una sola de sus opciones, \texttt{opt} ocurre solo si se cumple su condición, \texttt{loop} se repite y \texttt{break} ocurre en lugar del resto del diagrama o del fragmento que lo contiene. La condición de cada opción va entre corchetes y nombra el FA o la EX de la ficha que representa.
 
-Lo que hacen el proxy, el Core y MySQL en cada caso sigue el código. Los pasos del cliente, en cambio, siguen su diseño: el cliente JavaFX todavía no se conecta al proxy. Usa un inicio de sesión de demostración, sin token ni cifrado; firma una orden con un solo documento y no envía \texttt{CREATE\_ORDER}; y las pantallas del autorizador y del auditor no envían peticiones. Los diagramas muestran el cliente como debe quedar.
+Lo que hacen el proxy, el Core y MySQL en cada caso sigue el código. Los pasos del cliente, en cambio, siguen su diseño: el cliente JavaFX todavía no se conecta al proxy. Ya tiene las clases del canal cifrado y un \texttt{ProxyClient}, pero ninguna pantalla los usa. Usa un inicio de sesión de demostración, sin token ni cifrado; firma una orden con un solo documento y no envía \texttt{CREATE\_ORDER}; y las pantallas del autorizador y del auditor no envían peticiones. Los diagramas muestran el cliente como debe quedar.
 
 Cada caso con acción del Core se ejecuta con una petición del cliente que pasa por el proxy (SD-1, sección~\ref{sec:sd1}). La petición es una línea JSON con el campo \texttt{action} y sus datos; todas, salvo \texttt{LOGIN} y \texttt{PING}, llevan el \texttt{token} de la sesión. El Core revisa primero el sobre del proxy; después, la acción, el token y el rol; y al final, los datos de la acción. La respuesta correcta trae \texttt{status} y los datos de la acción; un error trae solo una categoría y un folio de rastreo (\texttt{traceId}):
 
@@ -258,9 +258,9 @@ Todo rechazo del Core deja una fila en la bitácora: \texttt{SESION\_RECHAZADA} 
         \midrule
         100 & Autenticación & Credenciales o código TOTP incorrectos, o \texttt{LOGIN} mal formado; token no válido, vencido o revocado, o cuenta que cambió; código TOTP no aceptado al decidir una orden. \\ \hline
         200 & Permiso & La acción no corresponde al rol del token, o el autorizador quiere decidir una orden propia. \\ \hline
-        300 & Entrada inválida & Falta la acción o no existe; un campo no cumple su regla; folio repetido o inexistente; orden que ya no está \texttt{PENDIENTE}; \texttt{decidedAt} fuera del margen. \\ \hline
+        300 & Entrada inválida & La línea excede el tamaño o no es válida; falta la acción o no existe; un campo no cumple su regla; folio repetido o inexistente; orden que ya no está \texttt{PENDIENTE}; \texttt{decidedAt} fuera del margen. \\ \hline
         400 & Integridad & HMAC, reloj o \textit{nonce} del sobre del proxy; firma de una orden o de un dictamen; orden alterada. El Core cierra su conexión con el proxy, y el proxy entrega el error al cliente. \\ \hline
-        500 & Interno & Falla de la base, del cifrado o de la bitácora; servidor saturado; usuario sin llave pública. \\
+        500 & Interno & Falla de la base, del cifrado o de la bitácora; servidor saturado; memoria de \textit{nonces} llena o reloj del Core que retrocede; usuario sin llave pública. \\
         \bottomrule
     \end{tabularx}
 \end{table}
@@ -269,7 +269,7 @@ Todo rechazo del Core deja una fila en la bitácora: \texttt{SESION\_RECHAZADA} 
 \subsection{Petición a través del proxy}
 \label{sec:sd1}
 
-El cliente cifra cada petición con una llave nueva y el proxy la reenvía al Core en un sobre firmado (Figura~\ref{fig:sd1}). Si el cliente excede un límite o el proxy no puede abrir la trama, el proxy responde un error en claro, sin datos, y cierra la conexión (\texttt{break}). El primer \texttt{alt} separa los mensajes viejos, anteriores al arranque del proxy o con un \textit{nonce} mal formado o repetido, que el proxy rechaza con un error 400 sin llegar al Core (500 si ya no le caben más \textit{nonces}). El segundo separa lo que pasa en el Core, que revisa el \textit{Access Key ID} y el HMAC del sobre y después el \textit{nonce} y su ventana de 30 segundos: la respuesta de la acción; un error 400 con el que registra \texttt{PETICION\_RECHAZADA} y cierra su conexión con el proxy si el sobre no es válido; o un error 500 que pone el proxy si el Core no responde. En los diagramas de cada caso, cada mensaje del cliente al proxy va cifrado como en SD-1 y el proxy lo reenvía al Core con su HMAC.
+El cliente cifra cada petición con una llave nueva y el proxy la reenvía al Core en un sobre firmado (Figura~\ref{fig:sd1}). Si la IP ya tiene cuatro conexiones abiertas o el proxy está saturado, el proxy cierra la conexión sin responder (primer \texttt{break}). Si el cliente excede la frecuencia o el tamaño, o el proxy no puede abrir la trama, el proxy responde un error en claro, sin datos, y cierra la conexión (segundo \texttt{break}). El sobre lleva además la IP del cliente (\texttt{clientIp}) fuera del HMAC; el Core no la usa. El primer \texttt{alt} separa los mensajes viejos, anteriores al arranque del proxy o con un \textit{nonce} mal formado o repetido, que el proxy rechaza con un error 400 sin llegar al Core (500 si ya no le caben más \textit{nonces}). El segundo separa lo que pasa en el Core, que revisa el \textit{Access Key ID} y el HMAC del sobre y después el \textit{nonce} y su ventana de 30 segundos: la respuesta de la acción; un error 400 con el que registra \texttt{PETICION\_RECHAZADA} y cierra su conexión con el proxy si el sobre no es válido; o un error 500 que pone el proxy si el Core no responde. En los diagramas de cada caso, cada mensaje del cliente al proxy va cifrado como en SD-1 y el proxy lo reenvía al Core con su HMAC.
 
 \begin{figure}[H]
     \centering
@@ -302,7 +302,7 @@ Flujo normal & \celda{\begin{enumerate}
   \item El sistema guarda el token en memoria y abre la pantalla del rol del usuario.
   \item Fin del caso de uso.
 \end{enumerate}}\\ \hline
-Flujos alternos & \celda{\textbf{FA-01 Credenciales incorrectas.} Si el usuario no existe o está inactivo, la contraseña o el código son incorrectos, el código ya se usó o a la petición le falta un campo, el Core responde 100 y registra \texttt{INICIO\_SESION\_FALLIDO} con la razón. Solo cuenta el intento fallido cuando la cuenta existe, está activa y sin bloqueo, y falló la contraseña o el código. El sistema muestra un mensaje genérico. Continúa en el paso 2.\par
+Flujos alternos & \celda{\textbf{FA-01 Credenciales incorrectas.} Si el usuario no existe o está inactivo, la contraseña o el código son incorrectos, el código ya se usó o a la petición le falta un campo, el Core responde 100 y registra \texttt{INICIO\_SESION\_FALLIDO} con la razón. Solo cuenta el intento fallido cuando la cuenta existe, está activa y sin bloqueo, y falló la contraseña o el código, incluido un código ya usado o un secreto TOTP que no se puede leer. El sistema muestra un mensaje genérico. Continúa en el paso 2.\par
 \textbf{FA-02 Cuenta bloqueada.} Al quinto fallo, el Core bloquea la cuenta y registra \texttt{CUENTA\_BLOQUEADA}. Mientras dure el bloqueo, responde 100 aun con credenciales correctas y registra \texttt{INICIO\_SESION\_FALLIDO}, sin contar el intento. Continúa en el paso 2 cuando termine el bloqueo.\par
 \textbf{FA-03 Cancelar.} El usuario selecciona «Cancelar»: el sistema borra el código y regresa al paso 1.}\\ \hline
 Excepciones & \celda{\textbf{EX-01 Fallo del servidor.} Si falla la base o la bitácora, o el servidor está saturado calculando contraseñas, el Core responde 500 sin contar el intento y registra \texttt{PETICION\_RECHAZADA}. Si solo falla el registro del inicio correcto, el código ya quedó gastado y los intentos, reiniciados. El sistema muestra el folio del error.\par
@@ -370,8 +370,8 @@ Precondiciones & \celda{\begin{itemize}
   \item \textbf{PRE-02} La computadora del usuario tiene JDK 8 con \texttt{keytool}.
 \end{itemize}}\\ \hline
 Flujo normal & \celda{\begin{enumerate}
-  \item El usuario genera con \texttt{keytool} un par de llaves RSA de 3072 bits en un almacén PKCS12 \texttt{<usuario>.p12}, protegido con su contraseña y con \texttt{CN=<usuario>}.
-  \item El usuario deja el almacén en la carpeta \texttt{.securevault} de su directorio personal, donde lo busca el cliente.
+  \item El usuario genera con \texttt{keytool} un par de llaves RSA de 3072 bits en un almacén PKCS12 \texttt{<usuario>.p12}, con alias \texttt{<usuario>}, protegido con su contraseña y con \texttt{CN=<usuario>}.
+  \item El usuario deja el almacén en la carpeta \texttt{.securevault} de su directorio personal, donde lo busca el cliente; al firmar (CU-04 y CU-07), el cliente lo abre con la contraseña del almacén en un \texttt{char[]} y toma la llave con ese alias.
   \item El usuario exporta el certificado \texttt{<usuario>.cer}, que solo tiene la llave pública, y lo entrega al administrador.
   \item El administrador corre \texttt{PublicKeyProvisioner} con los certificados (ver FA-01 y EX-01).
   \item El programa revisa cada certificado y genera el archivo \texttt{llaves-usuarios.sql}.
@@ -398,7 +398,7 @@ Reglas de negocio & \celda{\begin{itemize}
 Actores & Operador (principal); Proxy, Core y MySQL (de sistema)\\ \hline
 Prioridad & Must (E-04, E-23, E-24, E-25, E-26)\\ \hline
 Descripción & El operador captura una orden con sus documentos de respaldo y la firma con su llave privada; el Core la verifica y la guarda cifrada como pendiente.\\ \hline
-Disparador & El operador selecciona «Nueva orden».\\ \hline
+Disparador & El operador abre su pantalla y llena el formulario «Nueva orden».\\ \hline
 Precondiciones & \celda{\begin{itemize}
   \item \textbf{PRE-01} El operador tiene una sesión abierta (CU-01).
   \item \textbf{PRE-02} Su llave pública está en la base y su llave privada en su almacén local (CU-03).
@@ -542,7 +542,7 @@ Flujo normal & \celda{\begin{enumerate}
   \item El sistema toma la fecha y hora UTC de la decisión (\texttt{decidedAt}) y firma el dictamen con SHA256withRSA y la llave privada del autorizador (RN-04).
   \item El cliente envía \texttt{DECIDE\_ORDER} con \texttt{folio}, \texttt{decision}, \texttt{decidedAt}, \texttt{totpCode} y \texttt{authorizerSignature} (ver EX-02).
   \item El Core verifica el token y el rol (ver FA-02), el formato de cada campo y que \texttt{decidedAt} esté a 120 segundos o menos de su reloj (ver FA-03).
-  \item Sin cambiar nada, el Core revisa la cuenta y la llave pública del autorizador, que la orden exista, su integridad como en CU-06, que siga \texttt{PENDIENTE}, que el autorizador no sea el solicitante y la firma del dictamen (ver FA-02, FA-04 a FA-07 y EX-01).
+  \item Sin cambiar nada, el Core revisa la cuenta y la llave pública del autorizador, que la orden exista, su integridad (incluye CU-06), que siga \texttt{PENDIENTE}, que el autorizador no sea el solicitante y la firma del dictamen (ver FA-02, FA-04 a FA-07 y EX-01).
   \item El Core verifica el código TOTP (ver FA-08 y EX-01).
   \item En una sola transacción, el Core repite la revisión del paso 7, cambia el estado solo si la orden sigue \texttt{PENDIENTE} y el autorizador no es el solicitante, guarda el autorizador, su firma y \texttt{decidedAt}, y registra \texttt{ORDEN\_APROBADA} u \texttt{ORDEN\_DENEGADA} (ver FA-02, FA-04, FA-06 y EX-01).
   \item El Core responde \texttt{ORDER\_DECIDED} con el folio, el estado nuevo y \texttt{decidedAt}.

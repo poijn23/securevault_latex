@@ -91,14 +91,16 @@ SECUENCIAS = [
      "vidas": [(":Cliente", False), (":Proxy", False), (":Core", False)],
      "pasos": [
          S(0, "llave AES-256 y nonce nuevos; cifra {timestamp, nonce, body} con AES-GCM; envuelve la llave con RSA-OAEP (proxy.cer)"),
+         F("break", 0, 1, ("la IP ya tiene 4 conexiones o el proxy está saturado", [
+             S(1, "cierra la conexión sin responder")])),
          M(0, 1, "{key, iv, data}"),
-         S(1, "límites por IP y tamaño; abre la trama"),
-         F("break", 0, 1, ("excede un límite o la trama no se abre", [
+         S(1, "frecuencia por IP y tamaño; abre la trama"),
+         F("break", 0, 1, ("excede la frecuencia o el tamaño, o la trama no se abre", [
              R(1, 0, "error en claro (300, 400 o 500); cierra la conexión")])),
          S(1, "nonce, reloj ±120 s, reinicio y repetición"),
          F("alt", 1, 2,
            ("mensaje reciente y nonce nuevo", [
-               M(1, 2, "{keyId, timestamp, nonce, body, hmac}"),
+               M(1, 2, "{keyId, timestamp, nonce, body, hmac} y clientIp sin firmar"),
                S(2, "keyId y HMAC-SHA256; nonce y reloj ±30 s"),
                F("alt", 1, 2,
                  ("sobre válido", [
@@ -308,7 +310,7 @@ SECUENCIAS = [
              S(3, "compara el último hash con el ancla"),
              F("opt", 3, 4, ("faltan filas o el ancla falta o está atrás (FA-03)", [
                  S(3, "anota el estado")]))])),
-         M(3, 4, "INSERT BITACORA_VERIFICADA"),
+         M(3, 4, "INSERT BITACORA_VERIFICADA si la bitácora acepta filas"),
          F("opt", 3, 4, ("no se registró y la cadena no es consistente (FA-03, EX-01)", [
              S(3, "recorded: false")])),
          F("break", 2, 4, ("no se registró y la cadena es consistente (EX-01)", [
