@@ -533,44 +533,48 @@ Disparador & El autorizador selecciona «Aprobar orden» o «Rechazar orden» en
 Precondiciones & \celda{\begin{itemize}
   \item \textbf{PRE-01} El autorizador tiene una sesión abierta (CU-01).
   \item \textbf{PRE-02} La orden está \texttt{PENDIENTE} y el autorizador la revisó (CU-06).
-  \item \textbf{PRE-03} El autorizador no es quien creó la orden.
-  \item \textbf{PRE-04} Su llave pública está en la base y su llave privada en su almacén local (CU-03).
+  \item \textbf{PRE-03} Su llave pública está en la base y su llave privada en su almacén local (CU-03).
 \end{itemize}}\\ \hline
 Flujo normal & \celda{\begin{enumerate}
   \item El autorizador selecciona «Aprobar orden» o «Rechazar orden».
   \item El sistema muestra el teclado virtual y el autorizador escribe un código TOTP nuevo.
   \item El autorizador escribe la contraseña de su almacén de llaves (ver FA-01).
-  \item El sistema firma el dictamen con SHA256withRSA y la llave privada del autorizador.
-  \item El cliente envía \texttt{DECIDE\_ORDER} con el folio, la decisión, el código y la firma (ver EX-02).
-  \item El Core verifica el token y el rol (ver FA-02) y el código TOTP (ver FA-03).
-  \item El Core vuelve a revisar la integridad de la orden, como en CU-06 (ver FA-04), y verifica la firma del autorizador con su llave pública (ver FA-05).
-  \item En una sola transacción, el Core guarda la decisión, el autorizador, su firma y la fecha, y la registra en la bitácora, solo si la orden sigue \texttt{PENDIENTE} y el autorizador no es el solicitante (ver FA-06 y EX-01).
+  \item El sistema toma la fecha y hora UTC de la decisión (\texttt{decidedAt}) y firma el dictamen con SHA256withRSA y la llave privada del autorizador (RN-04).
+  \item El cliente envía \texttt{DECIDE\_ORDER} con \texttt{folio}, \texttt{decision}, \texttt{decidedAt}, \texttt{totpCode} y \texttt{authorizerSignature} (ver EX-02).
+  \item El Core verifica el token y el rol (ver FA-02), el formato de cada campo y que \texttt{decidedAt} esté a 120 segundos o menos de su reloj (ver FA-03).
+  \item Sin cambiar nada, el Core revisa la cuenta y la llave pública del autorizador, que la orden exista, su integridad como en CU-06, que siga \texttt{PENDIENTE}, que el autorizador no sea el solicitante y la firma del dictamen (ver FA-04 a FA-07 y EX-01).
+  \item El Core verifica el código TOTP (ver FA-08).
+  \item En una sola transacción, el Core repite la revisión del paso 7, cambia el estado solo si la orden sigue \texttt{PENDIENTE} y el autorizador no es el solicitante, guarda el autorizador, su firma y \texttt{decidedAt}, y registra \texttt{ORDEN\_APROBADA} u \texttt{ORDEN\_DENEGADA} (ver FA-06 y EX-01).
+  \item El Core responde \texttt{ORDER\_DECIDED} con el folio, el estado nuevo y \texttt{decidedAt}.
   \item El sistema muestra el resultado y actualiza la lista de pendientes.
   \item Fin del caso de uso.
 \end{enumerate}}\\ \hline
 Flujos alternos & \celda{\textbf{FA-01 Llave no disponible.} Si el almacén no existe o la contraseña es incorrecta, el sistema no firma el dictamen. Continúa en el paso 3.\par
-\textbf{FA-02 Sesión o rol no válidos.} Si el token venció o fue revocado, el Core responde 100 y registra \texttt{SESION\_RECHAZADA}, y el sistema pide iniciar sesión (CU-01). Si el rol no es \texttt{AUTORIZADOR}, responde 200 y registra \texttt{PERMISO\_DENEGADO}.\par
-\textbf{FA-03 Código no válido.} Si el código TOTP es incorrecto o ya se usó, el Core responde 100 y la orden no cambia. Continúa en el paso 2.\par
-\textbf{FA-04 Orden alterada.} El Core responde 400, registra \texttt{ORDEN\_ALTERADA} y cierra la conexión. La orden no cambia.\par
-\textbf{FA-05 Firma no válida.} El Core responde 400 y cierra la conexión. La orden no cambia.\par
-\textbf{FA-06 La decisión ya no procede.} Si otro autorizador ya decidió la orden o el autorizador es el solicitante, el Core no la actualiza.}\\ \hline
-Excepciones & \celda{\textbf{EX-01 Fallo del servidor.} Si falla la base o la bitácora, el Core responde 500 y revierte la transacción: la orden sigue \texttt{PENDIENTE}.\par
+\textbf{FA-02 Sesión o rol no válidos.} Si el token no es válido (por ejemplo, venció, fue revocado o la cuenta cambió), el Core responde 100 y registra \texttt{SESION\_RECHAZADA}, y el sistema pide iniciar sesión (CU-01). Si el rol no es \texttt{AUTORIZADOR}, responde 200 y registra \texttt{PERMISO\_DENEGADO}.\par
+\textbf{FA-03 Petición no válida.} Si un campo falta o no cumple su formato, el Core responde 300 y registra \texttt{PETICION\_RECHAZADA}. Si \texttt{decidedAt} está a más de 120 segundos de su reloj, responde 300 y registra \texttt{DICTAMEN\_RECHAZADO}. La orden no cambia y el código TOTP no se gasta.\par
+\textbf{FA-04 Orden alterada.} Si la orden no pasa la revisión de integridad, en el paso 7 o dentro de la transacción, el Core responde 400, registra \texttt{ORDEN\_ALTERADA} y cierra la conexión. La orden no cambia.\par
+\textbf{FA-05 Firma no válida.} El Core responde 400, registra \texttt{DICTAMEN\_RECHAZADO} y cierra la conexión. La orden no cambia.\par
+\textbf{FA-06 La decisión ya no procede.} Si no hay una orden con ese folio o ya no está \texttt{PENDIENTE}, porque otro autorizador la decidió antes, aun mientras se guardaba, el Core responde 300 y registra \texttt{DICTAMEN\_RECHAZADO}. La orden no cambia.\par
+\textbf{FA-07 Orden propia.} Si el autorizador es quien creó la orden, el Core responde 200 y registra \texttt{DICTAMEN\_RECHAZADO}. La orden no cambia.\par
+\textbf{FA-08 Código no válido.} Si el código TOTP es incorrecto o ya se usó, el Core responde 100 y registra \texttt{DICTAMEN\_RECHAZADO} con la razón. Un código incorrecto cuenta como intento fallido y puede bloquear la cuenta, como en CU-01. Si la cuenta queda bloqueada, está inactiva o no existe, el Core también revoca el token. El sistema pide el código una vez más y, si vuelve a fallar, pide iniciar sesión (CU-01).}\\ \hline
+Excepciones & \celda{\textbf{EX-01 Fallo del servidor.} Si el autorizador no tiene llave pública, o falla la base o la bitácora al revisar, al confirmar el código o al guardar, el Core responde 500 y registra \texttt{DICTAMEN\_RECHAZADO}. Revierte la transacción: la orden sigue \texttt{PENDIENTE}.\par
 \textbf{EX-02 Sin respuesta o sin conexión.} El cliente no reenvía la decisión y avisa que no se pudo enviar.}\\ \hline
 Postcondiciones & \celda{\begin{itemize}
-  \item \textbf{POST-01} La orden queda \texttt{APROBADA} o \texttt{RECHAZADA}, con el autorizador, su firma y la fecha de la decisión.
-  \item \textbf{POST-02} La bitácora registra la decisión.
-  \item \textbf{POST-03} Si la decisión se rechaza o falla, la orden sigue \texttt{PENDIENTE}.
+  \item \textbf{POST-01} La orden queda \texttt{APROBADA} o \texttt{RECHAZADA}, con el autorizador, su firma y \texttt{decidedAt} como fecha de la decisión.
+  \item \textbf{POST-02} La bitácora tiene \texttt{ORDEN\_APROBADA} u \texttt{ORDEN\_DENEGADA} con el folio y \texttt{decidedAt}. \texttt{ORDEN\_DENEGADA} es el dictamen que deja la orden \texttt{RECHAZADA}; no es \texttt{ORDEN\_RECHAZADA}, que registra una orden que el Core no aceptó al crearla (CU-04).
+  \item \textbf{POST-03} Si la decisión se rechaza o falla, la orden sigue \texttt{PENDIENTE} y la bitácora tiene el rechazo.
 \end{itemize}}\\ \hline
 Reglas de negocio & \celda{\begin{itemize}
   \item \textbf{RN-01} Quien crea una orden no puede aprobarla (E-05). La base lo respalda con la restricción \texttt{ck\_ordenes\_segregacion}.
   \item \textbf{RN-02} Una orden decidida no se vuelve a decidir.
-  \item \textbf{RN-03} Cada decisión pide un código TOTP nuevo y la firma del autorizador (no repudio).
-  \item \textbf{RN-04} La fecha de la decisión la pone el Core.
+  \item \textbf{RN-03} Cada decisión pide un código TOTP nuevo y la firma del autorizador (no repudio). El código se revisa al final, para no gastarlo si la decisión se rechaza por otra causa.
+  \item \textbf{RN-04} El autorizador firma en UTF-8 el texto\\ \texttt{solicitante|folio|monto|beneficiario|descripcion|hash1}\\ \texttt{[|hash2|hash3]|DECISION|decidedAt}\\ donde \texttt{solicitante} es el usuario que creó la orden, lo que va de \texttt{folio} al último hash es el texto que firmó el operador (CU-04, RN-01), \texttt{DECISION} es \texttt{APROBADA} o \texttt{RECHAZADA} y \texttt{decidedAt} es la misma fecha que va en la petición.
+  \item \textbf{RN-05} La fecha de la decisión la pone el cliente, en UTC con milisegundos, y va firmada. El Core la acepta si está a 120 segundos o menos de su reloj y la guarda tal cual; su propia hora queda en la bitácora.
 \end{itemize}}\\
 \end{fichacaso}
 
 \begin{figure}[H]
-    La Figura~\ref{fig:sd5} muestra CU-07 con sus flujos alternos. El Core no confía en la revisión de CU-06: antes de guardar la decisión vuelve a leer la orden, revisa su integridad y verifica el código TOTP y la firma del autorizador. El \texttt{UPDATE} solo cambia la orden si sigue \texttt{PENDIENTE} y el autorizador no es el solicitante; si no cambia, la decisión ya no procede (FA-06). Si falla la base o la bitácora, el Core revierte la transacción y la orden sigue pendiente (EX-01).\par\medskip
+    La Figura~\ref{fig:sd5} muestra CU-07 con sus flujos alternos. El Core no confía en la revisión de CU-06: sin cambiar nada, vuelve a revisar la orden, su estado, el solicitante y la firma del dictamen, y solo después verifica el código TOTP, para no gastarlo si la decisión se rechaza por otra causa (FA-04 a FA-08). Al final repite la revisión en una transacción; el \texttt{UPDATE} solo cambia la orden si sigue \texttt{PENDIENTE} y el autorizador no es el solicitante (FA-06), y si algo falla la orden sigue pendiente (EX-01).\par\medskip
     \centering
     \includegraphics[width=\textwidth,height=0.82\textheight,keepaspectratio]{ea/sd-5.png}
     \caption{SD-5: autorizar o rechazar una orden (CU-07).}
