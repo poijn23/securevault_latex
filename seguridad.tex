@@ -276,9 +276,9 @@ Alcance & El módulo Auditor del cliente todavía no envía \texttt{VERIFY\_INTE
 Herramientas & Cliente de MySQL (consola \texttt{mysql} o Workbench) y \texttt{openssl} en la PC 1; consola del Core.\\ \hline
 Precondiciones & Core en marcha. Esta prueba va al final: después de una alteración la cadena no se puede reiniciar y cada verificación posterior reporta la misma ruptura.\\ \hline
 Pasos & \celda{\begin{enumerate}
-  \item Si la bitácora no tiene registros, crear dos: abrir \texttt{openssl s\_client -connect <IP de la PC 1>:9443 -quiet}, escribir una línea cualquiera (por ejemplo, \texttt{hola}) y Enter, y repetir. El Core rechaza cada línea con el código 400 y la anota como \texttt{PETICION\_RECHAZADA}.
+  \item Si la bitácora no tiene registros, crear uno: abrir \texttt{openssl s\_client -connect <IP de la PC 1>:9443 -quiet}, escribir una línea cualquiera (por ejemplo, \texttt{hola}) y Enter. El Core rechaza la línea con el código 400, cierra la conexión y la anota como \texttt{PETICION\_RECHAZADA}.
   \item Detener el Core (Ctrl+C) y volver a arrancarlo: el registro muestra \texttt{Audit log verified: INTACT}.
-  \item En MySQL, como \texttt{root}: \texttt{SELECT id, accion, detalle FROM securevault.bitacora\_seguridad ORDER BY id;} y elegir un \texttt{id} N que no sea el último.
+  \item En MySQL, como \texttt{root}: \texttt{SELECT id, accion, detalle FROM securevault.bitacora\_seguridad ORDER BY id;} y elegir un \texttt{id} N.
   \item Con la cuenta \texttt{securevault\_app} (\texttt{mysql -h 127.0.0.1 -u securevault\_app -p}), intentar el cambio del paso siguiente.
   \item Como \texttt{root}: \texttt{UPDATE securevault.bitacora\_seguridad SET detalle = \textquotesingle{}Registro cambiado a mano\textquotesingle{} WHERE id = N;}
   \item Detener el Core y volver a arrancarlo.
