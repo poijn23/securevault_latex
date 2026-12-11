@@ -218,7 +218,7 @@ Riesgo residual & Java obliga a pasar por \texttt{String} al leer las llaves de 
 \section{Protocolo de pruebas del proxy y del Core}
 \label{sec:protocolo}
 
-El equipo comprueba tres controles de la matriz con el sistema en marcha (E-34): que el tráfico capturado no se puede leer (E-35, V-01), que un cambio a mano en la bitácora se detecta (E-36, V-05) y que el Core rechaza un token o una firma con un bit alterado (E-37, V-03). El cliente JavaFX todavía no se conecta al proxy, así que las pruebas usan lo que hoy recorre el sistema real: \texttt{LiveProxyPingTest}, el cliente de prueba del proxy, que cifra una petición igual que debe hacerlo el cliente; el registro de arranque del Core, que verifica la cadena de la bitácora; y las pruebas automáticas del Core. Cada prueba indica su objetivo, su alcance, la configuración, los pasos, el resultado esperado y el obtenido, con capturas de cada consola y de Wireshark. Las capturas se guardan en la carpeta \texttt{capturas} con el nombre que indica cada figura, y la captura de paquetes se entrega como \texttt{E-35-anti-sniffing.pcapng}.
+El equipo comprueba tres controles de la matriz (E-34): que el tráfico capturado no se puede leer (E-35, V-01), que un cambio a mano en la bitácora se detecta (E-36, V-05) y que el Core rechaza un token o una firma con un bit alterado (E-37, V-03). El cliente JavaFX todavía no se conecta al proxy, así que las pruebas usan lo que hoy recorre el sistema real: \texttt{LiveProxyPingTest}, el cliente de prueba del proxy, que cifra una petición igual que debe hacerlo el cliente; el registro de arranque del Core, que verifica la cadena de la bitácora; y las pruebas automáticas del Core. Cada prueba indica su objetivo, su alcance, la configuración, los pasos, el resultado esperado y el obtenido, con capturas de cada consola y de Wireshark. Las capturas se guardan en la carpeta \texttt{capturas} con el nombre que indica cada figura, y la captura de paquetes se entrega como \texttt{E-35-anti-sniffing.pcapng}.
 
 \subsection{Configuración}
 \label{sec:configuracion-pruebas}
@@ -250,7 +250,7 @@ Objetivo & Mostrar que quien captura los paquetes en la red no puede leer una pe
 Control probado & V-01: cifrado híbrido entre cliente y proxy y TLS entre proxy y Core.\\ \hline
 Alcance & La petición la envía \texttt{LiveProxyPingTest}, el cliente de prueba del proxy, no el cliente JavaFX. Cifra con las mismas clases del canal que usará el cliente, pero su contenido es un \texttt{PING}: la prueba no lleva credenciales ni datos de una orden.\\ \hline
 Herramientas & Wireshark con Npcap en la PC 2; Maven y JDK 8 en la PC 3, con la carpeta del proxy y \texttt{proxy.cer}.\\ \hline
-Precondiciones & Core y proxy en marcha (Figura~\ref{fig:consolas}); pasaron 2 minutos desde que arrancó el proxy, que antes rechaza todo como posible repetición.\\ \hline
+Precondiciones & Core y proxy en marcha (Figura~\ref{fig:consolas}); pasaron 2 minutos desde que arrancó el proxy, que antes rechaza todo como posible repetición; los relojes de las tres computadoras están sincronizados (el proxy acepta 120 segundos de diferencia y el Core, 30).\\ \hline
 Pasos & \celda{\begin{enumerate}
   \item En Wireshark, capturar en la interfaz de la red local con el filtro de captura \texttt{tcp port 9500 or tcp port 9443}.
   \item En la PC 3, en la carpeta del proxy, definir \texttt{SV\_LIVE\_PROXY\_HOST}, \texttt{SV\_LIVE\_PROXY\_PORT} y \texttt{SV\_LIVE\_PROXY\_CERT} como en la Tabla~\ref{tab:configuracion} y ejecutar \texttt{mvn test -Dtest=LiveProxyPingTest}.
@@ -276,7 +276,7 @@ Alcance & El módulo Auditor del cliente todavía no envía \texttt{VERIFY\_INTE
 Herramientas & Cliente de MySQL (consola \texttt{mysql} o Workbench) y \texttt{openssl} en la PC 1; consola del Core.\\ \hline
 Precondiciones & Core en marcha. Esta prueba va al final: después de una alteración la cadena no se puede reiniciar y cada verificación posterior reporta la misma ruptura.\\ \hline
 Pasos & \celda{\begin{enumerate}
-  \item Si la bitácora no tiene registros, crear uno: abrir \texttt{openssl s\_client -connect <IP de la PC 1>:9443 -quiet}, escribir una línea cualquiera (por ejemplo, \texttt{hola}) y Enter. El Core rechaza la línea con el código 400, cierra la conexión y la anota como \texttt{PETICION\_RECHAZADA}.
+  \item Si la bitácora no tiene registros, crear uno: abrir \texttt{openssl s\_client -connect <IP de la PC 1>:9443 -quiet}, escribir una línea cualquiera (por ejemplo, \texttt{hola}) y Enter antes de 30 segundos. El Core responde el código 400, cierra la conexión y anota \texttt{PETICION\_RECHAZADA}.
   \item Detener el Core (Ctrl+C) y volver a arrancarlo: el registro muestra \texttt{Audit log verified: INTACT}.
   \item En MySQL, como \texttt{root}: \texttt{SELECT id, accion, detalle FROM securevault.bitacora\_seguridad ORDER BY id;} y elegir un \texttt{id} N.
   \item Con la cuenta \texttt{securevault\_app} (\texttt{mysql -h 127.0.0.1 -u securevault\_app -p}), intentar el cambio del paso siguiente.
@@ -297,7 +297,7 @@ Objetivo & Mostrar que el Core rechaza un token o la firma de una orden con un b
 Control probado & V-03: token firmado con HMAC-SHA256; además, la orden firmada con la llave privada del operador.\\ \hline
 Alcance & Sin el cliente JavaFX conectado no hay forma de enviar un token ni una orden reales a través del proxy, así que la prueba corre las pruebas automáticas del Core: arman la petición que llegaría del proxy, con su sobre firmado, y revisan la respuesta y la bitácora.\\ \hline
 Herramientas & Maven y JDK 8 en la PC 1, en la carpeta del Core; MySQL para el último paso.\\ \hline
-Precondiciones & Para el último paso: la base cargada, la variable \texttt{SV\_DB\_PASSWORD} definida, la tabla \texttt{ordenes} vacía y \texttt{operador1} con la llave del certificado de prueba del Core (\texttt{src/test/resources/certificates/operador1.cer}); si falta algo, esa prueba se salta.\\ \hline
+Precondiciones & Para el último paso: la base cargada, la variable \texttt{SV\_DB\_PASSWORD} definida, sin la orden de prueba guardada (folio \texttt{3f2b8c1e-5a7d-4e2f-9b1c-0d6e8f4a2c71}) y \texttt{operador1} con la llave del certificado de prueba del Core (\texttt{src/test/resources/certificates/operador1.cer}); si falta algo, esa prueba se salta.\\ \hline
 Pasos con el token & \celda{\begin{enumerate}
   \item Ejecutar \texttt{mvn test \textquotedbl{}-Dtest=TokenCodecTest,SessionGateTest\textquotedbl{}}.
   \item En el reporte, revisar que pasan \texttt{read\_FlippedPayloadBit\_ThrowsBadSignature} (un bit del contenido del token cambiado), \texttt{read\_FlippedSignatureBit\_ThrowsBadSignature} (un bit de la firma), \texttt{read\_RoleChangedInPayload\_ThrowsBadSignature} (el rol cambiado) y \texttt{admit\_TamperedPayload\_ThrowsBadSignature}.
@@ -305,7 +305,7 @@ Pasos con el token & \celda{\begin{enumerate}
 \end{enumerate}}\\ \hline
 Pasos con la firma & \celda{\begin{enumerate}
   \item Ejecutar \texttt{mvn test \textquotedbl{}-Dtest=OrderOpenerTest,GetOrderHandlerTest\textquotedbl{}} y revisar que pasan \texttt{open\_FlippedSignature\_ReportsInvalidSignature} y \texttt{handle\_TamperedOrder\_ThrowsIntegrity}.
-  \item En el reporte de \texttt{RequestHandlerTest} del paso anterior, revisar que pasan \texttt{handle\_TamperedOrder\_ReturnsIntegrityCode}, \texttt{handle\_TamperedOrder\_ClosesConnection} y \texttt{handle\_TamperedOrder\_AuditsTampering}.
+  \item En el reporte de \texttt{RequestHandlerTest} (paso 3 de los pasos con el token), revisar que pasan \texttt{handle\_TamperedOrder\_ReturnsIntegrityCode}, \texttt{handle\_TamperedOrder\_ClosesConnection} y \texttt{handle\_TamperedOrder\_AuditsTampering}.
   \item Con MySQL en marcha, ejecutar \texttt{mvn test -Dtest=StoredOrderRepositoryDatabaseTest}: guarda una orden firmada en la base, la lee y verifica su firma (\texttt{findByFolio\_FixedVector\_OpensWithValidSignature}), y al final revierte la transacción.
 \end{enumerate}}\\ \hline
 Resultado esperado & Todas las pruebas pasan y ninguna se salta. Con el token alterado, el Core lo rechaza por firma incorrecta y la petición recibe el código 100. Con la firma alterada, la orden se reporta como \texttt{INVALID\_SIGNATURE}: el Core responde 400, cierra la conexión y anota \texttt{ORDEN\_ALTERADA}. La orden leída de MySQL se verifica con la llave de la base.\\ \hline
