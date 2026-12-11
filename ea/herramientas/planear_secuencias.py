@@ -265,9 +265,9 @@ SECUENCIAS = [
                ("firma no válida (FA-05)", [
                    M(3, 4, "INSERT DICTAMEN_RECHAZADO"),
                    R(3, 2, "error 400; cierra la conexión")]),
-               ("no existe, ya decidida, propia o fallo (FA-06, FA-07, EX-01)", [
-                   M(3, 4, "INSERT DICTAMEN_RECHAZADO"),
-                   R(3, 2, "error 300, 200 o 500")]))])),
+               ("no existe, ya decidida, propia, sesión o fallo (FA-02, FA-06, FA-07, EX-01)", [
+                   M(3, 4, "INSERT del rechazo"),
+                   R(3, 2, "error 300, 200, 100 o 500")]))])),
          M(3, 4, "SELECT usuario; UPDATE paso TOTP si el código es válido"),
          F("break", 2, 4, ("código no válido (FA-08)", [
              M(3, 4, "UPDATE intentos o revoca el token"),
@@ -279,10 +279,10 @@ SECUENCIAS = [
            ("se actualizó la orden", [
                M(3, 4, "INSERT ORDEN_APROBADA u ORDEN_DENEGADA"),
                R(3, 2, "ORDER_DECIDED, folio, status, decidedAt")]),
-           ("ya no está PENDIENTE o falla el servidor (FA-06, EX-01)", [
+           ("sesión, orden alterada, ya no PENDIENTE o fallo (FA-02, FA-04, FA-06, EX-01)", [
                S(3, "revierte la transacción"),
-               M(3, 4, "INSERT DICTAMEN_RECHAZADO"),
-               R(3, 2, "error 300 o 500")])),
+               M(3, 4, "INSERT del rechazo"),
+               R(3, 2, "error 100, 400, 300 o 500")])),
          R(2, 1, "respuesta cifrada"),
          R(1, 0, "resultado, aviso o folio del error"),
      ]},
@@ -296,9 +296,10 @@ SECUENCIAS = [
          F("break", 2, 4, ("sesión o rol no válidos (FA-01)", [
              M(3, 4, "INSERT del rechazo"),
              R(3, 2, "error 100 o 200")])),
-         S(3, "detiene las escrituras de la bitácora; lee el ancla"),
+         S(3, "detiene las escrituras de la bitácora"),
          M(3, 4, "SELECT bitácora"),
          R(4, 3, "filas en orden"),
+         S(3, "lee el ancla"),
          F("loop", 3, 4, ("cada fila", [
              S(3, "HMAC-SHA256 de la fila y el hash anterior; enlace"),
              F("break", 3, 4, ("fila ilegible, HMAC distinto o enlace roto (FA-02)", [
@@ -308,7 +309,7 @@ SECUENCIAS = [
              F("opt", 3, 4, ("faltan filas o el ancla falta o está atrás (FA-03)", [
                  S(3, "anota el estado")]))])),
          M(3, 4, "INSERT BITACORA_VERIFICADA"),
-         F("opt", 3, 4, ("no se registró y la cadena está rota (FA-03)", [
+         F("opt", 3, 4, ("no se registró y la cadena no es consistente (FA-03, EX-01)", [
              S(3, "recorded: false")])),
          F("break", 2, 4, ("no se registró y la cadena es consistente (EX-01)", [
              R(3, 2, "error 500")])),
