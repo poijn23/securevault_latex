@@ -95,7 +95,16 @@ También se corrigió código redundante en el Core, como una comparación \text
     \label{fig:qodana-pr41}
 \end{figure}
 
+Qodana Cloud guarda además un informe por rama. El de la rama principal, después del PR \#40, aplica 838 inspecciones y no tiene problemas actuales: sus cuatro problemas están en la línea base (\textit{baseline}), la instantánea de problemas ya revisados con la que Qodana separa los nuevos de los que ya estaban \parencite{jetbrains2026baseline}. El mismo informe marca la auditoría de licencias como no aprobada (Figura~\ref{fig:qodana-informe}, sección~\ref{sec:qodana-limites}).
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\textwidth]{qodana/informe-main.jpg}
+    \caption{Informe de Qodana Cloud de la rama principal después del PR \#40: 0 problemas actuales, 4 en la línea base, 838 inspecciones y la auditoría de licencias sin aprobar.}
+    \label{fig:qodana-informe}
+\end{figure}
+
 \subsection{Límites}
 \label{sec:qodana-limites}
 
-Qodana complementa los tests, la revisión de cada PR y las pruebas de la sección~\ref{sec:protocolo}, pero no los reemplaza. En un estudio con siete herramientas de análisis estático para Java, estas detectaron solo el 12.7~\% de las vulnerabilidades reales \parencite{li2023sast}, y OWASP advierte que estas herramientas dan falsos positivos y no ven los errores de configuración \parencite{owasp2026sast}. Además, el flujo no funciona como compuerta: no usa la opción \texttt{-{}-fail-threshold}, así que un aviso nuevo no impide fusionar el PR \parencite{jetbrains2026github}, y la decisión queda en quien lo revisa. Hasta el PR \#40, Qodana también avisó de 20 problemas de configuración del proyecto (perfil \texttt{qodana.sanity}), que indican que no lo entiende del todo. Por último, GitHub recomienda fijar cada acción por el identificador completo de su versión (SHA) y dar al token del flujo solo los permisos que necesita \parencite{github2026seguridad}; el flujo usa etiquetas de versión y permisos de escritura, y es lo siguiente por ajustar.
+Qodana complementa los tests, la revisión de cada PR y las pruebas de la sección~\ref{sec:protocolo}, pero no los reemplaza. En un estudio con siete herramientas de análisis estático para Java, estas detectaron solo el 12.7~\% de las vulnerabilidades reales \parencite{li2023sast}, y OWASP advierte que estas herramientas dan falsos positivos y no ven los errores de configuración \parencite{owasp2026sast}. Además, el flujo no funciona como compuerta: no usa la opción \texttt{-{}-fail-threshold}, así que un aviso nuevo no impide fusionar el PR \parencite{jetbrains2026github}, y la decisión queda en quien lo revisa. Hasta el PR \#40, Qodana también avisó de 20 problemas de configuración del proyecto (perfil \texttt{qodana.sanity}), que indican que no lo entiende del todo. La auditoría de licencias, que revisa que la licencia del proyecto sea compatible con las de sus dependencias \parencite{jetbrains2026licencias}, no pasa en el informe de la rama principal; falta revisar en el informe qué la hace fallar, y el repositorio todavía no declara una licencia propia. Por último, GitHub recomienda fijar cada acción por el identificador completo de su versión (SHA) y dar al token del flujo solo los permisos que necesita \parencite{github2026seguridad}; el flujo usa etiquetas de versión y permisos de escritura, y es lo siguiente por ajustar.
