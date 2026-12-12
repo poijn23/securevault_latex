@@ -131,7 +131,7 @@
 
 SecureVault emite, valida y autoriza órdenes de transferencia. El operador registra una orden y la firma con su llave privada; el autorizador la revisa y la aprueba o rechaza con un segundo factor y su propia firma; el auditor consulta la bitácora y verifica que ni la bitácora ni las órdenes guardadas se hayan alterado. Ningún componente confía en otro sin una verificación criptográfica en cada mensaje \parencite{gomez2026proyecto}.
 
-El documento tiene dos partes. La primera, de ingeniería, describe el sistema desde el punto de vista de sus usuarios (casos de uso, secciones~\ref{sec:actores} a~\ref{sec:descripcion}) y la interacción entre sus componentes (diagramas de secuencia, debajo de la descripción de cinco casos), con la notación de UML \parencite{omg2017uml}; los diagramas están hechos en Enterprise Architect. La segunda, de seguridad, analiza seis debilidades propias de Java, los \textit{sockets} y MySQL, y cómo las controla SecureVault (sección~\ref{sec:matriz}), y documenta las tres pruebas de seguridad que hizo el equipo (sección~\ref{sec:protocolo}). Los nombres de acciones, campos y códigos de error son los del protocolo del Core, y los botones y mensajes, los del cliente JavaFX, para que cada caso se pueda comprobar contra el código. Los identificadores \texttt{E-NN} remiten a los requisitos del proyecto.
+El documento tiene dos partes. La primera, de ingeniería, describe el sistema desde el punto de vista de sus usuarios (casos de uso, secciones~\ref{sec:actores} a~\ref{sec:descripcion}) y la interacción entre sus componentes (diagramas de secuencia, debajo de la descripción de cinco casos), con la notación de UML \parencite{omg2017uml}; los diagramas están hechos en Enterprise Architect. La segunda, de seguridad, analiza seis debilidades propias de Java, los \textit{sockets} y MySQL, y cómo las controla SecureVault (sección~\ref{sec:matriz}), y documenta las tres pruebas de seguridad que hizo el equipo (sección~\ref{sec:protocolo}). Como extra, la sección~\ref{sec:qodana} describe cómo Qodana revisó cada cambio al código en busca de vulnerabilidades y malas prácticas. Los nombres de acciones, campos y códigos de error son los del protocolo del Core, y los botones y mensajes, los del cliente JavaFX, para que cada caso se pueda comprobar contra el código. Los identificadores \texttt{E-NN} remiten a los requisitos del proyecto.
 
 \subsection{Arquitectura}
 \label{sec:arquitectura}
@@ -672,6 +672,7 @@ Reglas de negocio & \celda{\begin{itemize}
 \part{Documentación de seguridad}
 
 \input{seguridad}
+\input{qodana}
 
 \clearpage
 \printbibliography[title={Referencias}]
