@@ -60,7 +60,7 @@ El 10 de diciembre de 2026, a las 22:30, el repositorio se conectó a Qodana Clo
 \subsection{Qué encontró y qué se hizo}
 \label{sec:qodana-hallazgos}
 
-Del 10 de diciembre a las 22:30 al 12 de diciembre a las 9:12, Qodana hizo 94 análisis: 63 en los 35 PR, del \#6 al \#40, y 31 al llegar los cambios a la rama principal. Cada PR recibió un comentario con los problemas que encontró, como el de la Figura~\ref{fig:qodana-pr6}. Tres análisis fallaron por una clave de \texttt{qodana.yaml} que Qodana no admite, y se corrigió en siete minutos. La Tabla~\ref{tab:qodana-hallazgos} resume los hallazgos y lo que hizo el equipo con cada uno.
+Del 10 de diciembre a las 22:30 al 12 de diciembre a las 9:22, Qodana hizo 96 análisis: 64 en los 36 PR, del \#6 al \#41, y 32 al llegar los cambios a la rama principal. Cada PR recibió un comentario con los problemas que encontró, como el de la Figura~\ref{fig:qodana-pr6}. Tres análisis fallaron por una clave de \texttt{qodana.yaml} que Qodana no admite, y se corrigió en siete minutos. La Tabla~\ref{tab:qodana-hallazgos} resume los hallazgos y lo que hizo el equipo con cada uno.
 
 {\small
 \setlength{\LTpre}{6pt}
@@ -75,8 +75,8 @@ Del 10 de diciembre a las 22:30 al 12 de diciembre a las 9:12, Qodana hizo 94 an
     \rowcolor{azulmarino}\enc{Hallazgo} & \enc{Dónde} & \enc{Qué se hizo (continuación)} \\
     \midrule
     \endhead
-    Dependencia con vulnerabilidades conocidas (2 avisos en el primer análisis) & \texttt{mysql-connector-j} 8.0.33, en el Core & Se subió a la versión 26.10.0 en el PR siguiente (\#7) y el aviso no volvió. \\ \hline
-    Posible inyección (\textit{taint analysis}, de 1 a 4 avisos) & Arranque del Core y del proxy, entre otros & El Core y el proxy leen la ruta de su archivo de configuración de los argumentos de arranque. El equipo revisó esos avisos como falsos positivos, porque la ruta la da quien arranca el servicio y no un cliente. Los cuatro siguen marcados, para revisarse en cada PR. \\ \hline
+    Dependencia con vulnerabilidades conocidas (2 avisos en el primer análisis) & \texttt{mysql-connector-j} 8.0.33, en el Core & Se subió a la versión 26.10.0 en el PR siguiente (\#7) y el aviso no volvió. En el PR \#40 se quitó además \texttt{protobuf-java}, que el conector traía y SecureVault no usa. \\ \hline
+    Posible \textit{path traversal} (\textit{taint analysis}, de 1 a 4 avisos) & Arranque del Core y del proxy, y \texttt{Provisioner}, que carga el script SQL y los secretos & Las cuatro rutas de archivo salen de los argumentos de arranque, que solo escribe quien ejecuta el programa en su propia máquina; ninguna viene de la red ni de un cliente. Se revisaron como falsos positivos, y en el PR \#41 se excluyó el \textit{taint analysis} solo en esos tres archivos: una ruta que llegue de la red a cualquier otro archivo se seguirá marcando. \\ \hline
     Algoritmo no post-cuántico: RSA en el cifrado y en la firma & Canal híbrido cliente--proxy y firmas de órdenes y dictámenes & Se excluyeron solo esas dos inspecciones en \texttt{qodana.yaml}: E-10 exige RSA, y NIST desaprueba la criptografía de llave pública que una computadora cuántica podría romper después de 2030 y la prohíbe después de 2035 \parencite{moody2026pqc}. Las demás inspecciones de criptografía siguen activas. Queda como riesgo aceptado. \\ \hline
     Campo \texttt{static} usado desde una instancia & \texttt{Username}, en el cliente & \texttt{Username} guardaba el nombre en un campo \texttt{static}, así que todas las instancias compartían el último nombre leído. Se volvió un campo \texttt{final} de cada instancia. \\ \hline
     \texttt{BigDecimal} sin modo de redondeo & \texttt{Amount}, en el cliente y en el Core & Se indicó \texttt{RoundingMode.UNNECESSARY}, que lanza una excepción en lugar de redondear un monto con más de dos decimales. \\ \hline
@@ -86,9 +86,16 @@ Del 10 de diciembre a las 22:30 al 12 de diciembre a las 9:12, Qodana hizo 94 an
 \end{longtable}
 }
 
-También se corrigió código redundante en el Core, como una comparación \texttt{size() == 0} y argumentos de tipo de más. El último análisis, del PR \#40, deja seis avisos abiertos: los cuatro de \textit{taint analysis}, uno de estilo en \texttt{Optional.isPresent()} y un hilo del cliente creado con el método \texttt{run()} por omisión. Ninguno es una dependencia vulnerable.
+También se corrigió código redundante en el Core, como una comparación \texttt{size() == 0} y argumentos de tipo de más. Después del PR \#40 quedaban seis avisos: los cuatro de \textit{taint analysis}, uno de estilo en \texttt{Optional.isPresent()} y un hilo del cliente que Qodana creía creado con el método \texttt{run()} por omisión, porque analiza sin JavaFX y no reconocía la tarea que recibe. El PR \#41 corrigió en el código los dos de estilo y excluyó los de \textit{taint analysis} como se describe en la Tabla~\ref{tab:qodana-hallazgos}; su análisis ya no encontró problemas nuevos (Figura~\ref{fig:qodana-pr41}).
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.9\textwidth]{qodana/pr41-sin-problemas.jpg}
+    \caption{Comentario de Qodana en el PR \#41: después de resolver los últimos avisos, el análisis no encontró problemas nuevos.}
+    \label{fig:qodana-pr41}
+\end{figure}
 
 \subsection{Límites}
 \label{sec:qodana-limites}
 
-Qodana complementa los tests, la revisión de cada PR y las pruebas de la sección~\ref{sec:protocolo}, pero no los reemplaza. En un estudio con siete herramientas de análisis estático para Java, estas detectaron solo el 12.7~\% de las vulnerabilidades reales \parencite{li2023sast}, y OWASP advierte que estas herramientas dan falsos positivos y no ven los errores de configuración \parencite{owasp2026sast}. Además, el flujo no funciona como compuerta: no usa la opción \texttt{-{}-fail-threshold}, así que un aviso nuevo no impide fusionar el PR \parencite{jetbrains2026github}, y la decisión queda en quien lo revisa. Qodana también avisa de 20 problemas de configuración del proyecto (perfil \texttt{qodana.sanity}), que indican que no lo entiende del todo. Por último, GitHub recomienda fijar cada acción por el identificador completo de su versión (SHA) y dar al token del flujo solo los permisos que necesita \parencite{github2026seguridad}; el flujo usa etiquetas de versión y permisos de escritura, y es lo siguiente por ajustar.
+Qodana complementa los tests, la revisión de cada PR y las pruebas de la sección~\ref{sec:protocolo}, pero no los reemplaza. En un estudio con siete herramientas de análisis estático para Java, estas detectaron solo el 12.7~\% de las vulnerabilidades reales \parencite{li2023sast}, y OWASP advierte que estas herramientas dan falsos positivos y no ven los errores de configuración \parencite{owasp2026sast}. Además, el flujo no funciona como compuerta: no usa la opción \texttt{-{}-fail-threshold}, así que un aviso nuevo no impide fusionar el PR \parencite{jetbrains2026github}, y la decisión queda en quien lo revisa. Hasta el PR \#40, Qodana también avisó de 20 problemas de configuración del proyecto (perfil \texttt{qodana.sanity}), que indican que no lo entiende del todo. Por último, GitHub recomienda fijar cada acción por el identificador completo de su versión (SHA) y dar al token del flujo solo los permisos que necesita \parencite{github2026seguridad}; el flujo usa etiquetas de versión y permisos de escritura, y es lo siguiente por ajustar.
