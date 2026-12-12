@@ -120,13 +120,16 @@ SECUENCIAS = [
     {"codigo": "SD-2", "titulo": "Iniciar sesión con MFA", "paso": 180,
      "vidas": [("Usuario", True)] + [(n, False) for n in ACTOR_CLIENTE],
      "pasos": [
-         M(0, 1, "usuario y contraseña"),
+         M(0, 1, "usuario, contraseña e «Iniciar sesión»"),
+         S(1, "revisa el formato"),
+         F("break", 0, 1, ("formato no válido (FA-04)", [
+             R(1, 0, "aviso; no envía nada")])),
          R(1, 0, "teclado virtual aleatorio"),
          F("break", 0, 1, ("selecciona «Cancelar» (FA-03)", [
              S(1, "borra el código; regresa al paso 1")])),
-         M(0, 1, "código TOTP"),
+         M(0, 1, "código TOTP y «Verificar código»"),
+         S(1, "copia la contraseña y el código al JSON (String); borra sus char[]"),
          M(1, 2, "LOGIN"),
-         S(1, "borra la contraseña"),
          M(2, 3, "LOGIN + HMAC"),
          M(3, 4, "SELECT usuario"),
          R(4, 3, "fila del usuario"),
@@ -158,17 +161,17 @@ SECUENCIAS = [
     {"codigo": "SD-3", "titulo": "Registrar orden firmada", "paso": 180,
      "vidas": [("Operador", True)] + [(n, False) for n in ACTOR_CLIENTE],
      "pasos": [
-         M(0, 1, "datos y documentos"),
-         F("loop", 0, 1, ("cada documento (1 a 3)", [
-             S(1, "SHA-256 del documento")])),
-         S(1, "valida los campos"),
-         F("break", 0, 1, ("campo no válido (FA-01)", [
-             R(1, 0, "marca el campo")])),
-         M(0, 1, "«Firmar y enviar» y contraseña del almacén"),
-         F("break", 0, 1, ("llave no disponible (FA-02)", [
-             R(1, 0, "no firma la orden")])),
-         S(1, "genera el folio; firma con SHA256withRSA"),
-         M(1, 2, "CREATE_ORDER"),
+         M(0, 1, "monto, beneficiario, descripción y «Elegir archivo»"),
+         S(1, "revisa el documento (lo descarta si no es válido); SHA-256"),
+         M(0, 1, "«Firmar y enviar orden»"),
+         S(1, "valida los campos; genera el folio"),
+         F("break", 0, 1, ("campo no válido o sin documento (FA-01)", [
+             R(1, 0, "motivo; no pide la contraseña")])),
+         M(0, 1, "contraseña del almacén"),
+         F("break", 0, 1, ("cancela o llave no disponible (FA-02)", [
+             R(1, 0, "aviso; no firma la orden")])),
+         S(1, "firma con SHA256withRSA"),
+         M(1, 2, "CREATE_ORDER con un documento"),
          M(2, 3, "CREATE_ORDER + HMAC"),
          S(3, "token, rol y campos"),
          F("break", 2, 4, ("sesión, rol o campos no válidos (FA-03, FA-04)", [
@@ -197,10 +200,15 @@ SECUENCIAS = [
                R(3, 2, "error 500")])),
          R(2, 1, "respuesta cifrada"),
          F("alt", 0, 1,
-           ("orden creada", [
-               R(1, 0, "folio de la orden")]),
-           ("error o sin respuesta (EX-02)", [
-               R(1, 0, "mensaje y folio del error")])),
+           ("orden creada, o error 300 al reenviarla (EX-02)", [
+               R(1, 0, "folio; agrega la orden a la tabla")]),
+           ("error 100 (FA-03)", [
+               R(1, 0, "pide iniciar sesión")]),
+           ("otro error 200 a 500 (FA-03 a FA-05, EX-01)", [
+               R(1, 0, "mensaje de la categoría, sin folio")]),
+           ("sin respuesta o sin confirmación (EX-02)", [
+               S(1, "conserva la orden firmada; bloquea el formulario"),
+               R(1, 0, "aviso: «Firmar y enviar orden» la reenvía con el mismo folio")])),
      ]},
     {"codigo": "SD-4", "titulo": "Revisar orden y su firma", "paso": 180,
      "vidas": [("Autorizador", True)] + [(n, False) for n in ACTOR_CLIENTE],
@@ -232,23 +240,35 @@ SECUENCIAS = [
          R(2, 1, "respuesta cifrada"),
          F("alt", 0, 1,
            ("trae la orden", [
-               S(1, "verifica la firma"),
+               F("loop", 0, 1, ("cada documento", [
+                   S(1, "SHA-256; lo compara con su hash")])),
+               S(1, "verifica la firma con la llave pública"),
                F("alt", 0, 1,
-                 ("firma válida", [
-                     R(1, 0, "orden, documentos y resultado")]),
-                 ("firma no válida (FA-04)", [
-                     R(1, 0, "aviso; no permite decidir")]))]),
-           ("error o sin respuesta (EX-01, EX-02)", [
-               R(1, 0, "aviso o folio del error")])),
+                 ("documentos y firma válidos", [
+                     R(1, 0, "orden, documentos y «Verificada»"),
+                     F("opt", 0, 1, ("ya no está PENDIENTE o es propia (FA-05)", [
+                         R(1, 0, "aviso; no habilita la decisión")])),
+                     F("opt", 0, 1, ("«Guardar documentos» (FA-06)", [
+                         M(0, 1, "carpeta"),
+                         S(1, "guarda sin rutas ni sobrescribir")]))]),
+                 ("documento o firma no válidos (FA-04)", [
+                     R(1, 0, "causa; no deja guardar ni decidir")]))]),
+           ("error 100 (FA-01)", [
+               R(1, 0, "pide iniciar sesión")]),
+           ("otro error o sin respuesta (FA-01 a FA-03, EX-01, EX-02)", [
+               R(1, 0, "mensaje de la categoría o aviso, sin folio")])),
      ]},
     {"codigo": "SD-5", "titulo": "Autorizar o rechazar orden", "paso": 180,
      "vidas": [("Autorizador", True)] + [(n, False) for n in ACTOR_CLIENTE],
      "pasos": [
-         M(0, 1, "«Aprobar» o «Rechazar»"),
+         M(0, 1, "«Aprobar orden» o «Rechazar orden»"),
+         M(0, 1, "contraseña del almacén"),
+         F("break", 0, 1, ("cancela o llave no disponible (FA-01)", [
+             R(1, 0, "aviso; no firma el dictamen")])),
          R(1, 0, "teclado virtual"),
-         M(0, 1, "código TOTP y contraseña del almacén"),
-         F("break", 0, 1, ("llave no disponible (FA-01)", [
-             R(1, 0, "no firma el dictamen")])),
+         M(0, 1, "código TOTP"),
+         F("break", 0, 1, ("cancela o código incompleto (FA-01)", [
+             R(1, 0, "aviso; no firma el dictamen")])),
          S(1, "toma decidedAt; firma el dictamen con SHA256withRSA"),
          M(1, 2, "DECIDE_ORDER"),
          M(2, 3, "DECIDE_ORDER + HMAC"),
@@ -286,7 +306,15 @@ SECUENCIAS = [
                M(3, 4, "INSERT del rechazo"),
                R(3, 2, "error 100, 400, 300 o 500")])),
          R(2, 1, "respuesta cifrada"),
-         R(1, 0, "resultado, aviso o folio del error"),
+         F("alt", 0, 1,
+           ("dictamen guardado", [
+               R(1, 0, "resultado; actualiza la lista")]),
+           ("error 100 (FA-02, FA-08)", [
+               R(1, 0, "1.ª vez: pide un código nuevo; 2.ª: cierra la sesión")]),
+           ("error 300 o sin confirmación (FA-03, FA-06, EX-02)", [
+               R(1, 0, "aviso; actualiza la lista")]),
+           ("error 200, 400 o 500 (FA-02, FA-04, FA-05, FA-07, EX-01)", [
+               R(1, 0, "mensaje de la categoría, sin folio")])),
      ]},
     {"codigo": "SD-6", "titulo": "Verificar integridad", "paso": 180,
      "vidas": [("Auditor", True)] + [(n, False) for n in ACTOR_CLIENTE],
@@ -329,7 +357,7 @@ SECUENCIAS = [
              M(3, 4, "INSERT ORDEN_ALTERADA")])),
          R(3, 2, "cadena, órdenes y motivos"),
          R(2, 1, "respuesta cifrada"),
-         R(1, 0, "resultado o alertas"),
+         R(1, 0, "resultado; «Alerta de integridad» si algo no está íntegro"),
      ]},
 ]
 
